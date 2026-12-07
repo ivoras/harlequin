@@ -179,8 +179,11 @@ suite, providers and fallback model at startup (`models:` lines).
 Reasoning models: `reasoning_effort` (e.g. `"high"`) is passed to the model when set.
 The model's earlier reasoning is sent back with the conversation (some models, such as
 DeepSeek V4, need it when they use tools); set `pass_reasoning: false` for a model whose
-API rejects it. `fallback_reasoning_effort` / `fallback_pass_reasoning` do the same for
-the fallback model. Some hosts silently ignore reasoning sent back; that is harmless.
+API rejects it. Likewise the provider data attached to tool calls (Gemini's thought
+signatures, which help it reason across tool steps) is stored and sent back; set
+`pass_signatures: false` for a model whose API rejects it. `fallback_reasoning_effort` /
+`fallback_pass_reasoning` / `fallback_pass_signatures` do the same for the fallback
+model. Some hosts silently ignore reasoning sent back; that is harmless.
 
 Transient LLM failures (network errors, HTTP 429/5xx, a stream cut off mid-answer) are
 retried automatically with backoff. If the chat model stays unreachable, the server

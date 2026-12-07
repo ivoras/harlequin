@@ -198,8 +198,8 @@ func TestResolveModelSuiteVisionOCR(t *testing.T) {
 	}
 }
 
-// reasoning_effort and pass_reasoning resolve per model; pass_reasoning
-// defaults to true.
+// reasoning_effort, pass_reasoning and pass_signatures resolve per model; the
+// pass_* options default to true.
 func TestResolveModelSuiteReasoningOptions(t *testing.T) {
 	no := false
 	c := &Config{
@@ -207,7 +207,7 @@ func TestResolveModelSuiteReasoningOptions(t *testing.T) {
 		ModelSuites: map[string]ModelSuite{"s": {
 			Chat: ModelSpec{
 				BaseURL: "http://x/v1", Model: "chat-m", ReasoningEffort: "high",
-				FallbackModel: "fb-m", FallbackPassReasoning: &no,
+				FallbackModel: "fb-m", FallbackPassReasoning: &no, FallbackPassSignatures: &no,
 			},
 			Embed: ModelSpec{BaseURL: "http://x/v1", Model: "embed-m"},
 		}},
@@ -215,10 +215,10 @@ func TestResolveModelSuiteReasoningOptions(t *testing.T) {
 	if err := c.resolveModelSuite(); err != nil {
 		t.Fatal(err)
 	}
-	if got := c.ModelOptions["chat-m"]; got != (ModelOptions{ReasoningEffort: "high", PassReasoning: true}) {
+	if got := c.ModelOptions["chat-m"]; got != (ModelOptions{ReasoningEffort: "high", PassReasoning: true, PassSignatures: true}) {
 		t.Fatalf("chat-m = %+v", got)
 	}
-	if got := c.ModelOptions["fb-m"]; got != (ModelOptions{PassReasoning: false}) {
+	if got := c.ModelOptions["fb-m"]; got != (ModelOptions{}) {
 		t.Fatalf("fb-m = %+v", got)
 	}
 }

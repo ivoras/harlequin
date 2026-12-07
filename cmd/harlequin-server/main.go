@@ -525,7 +525,7 @@ func recordUsage(store *storage.Manager, us *usage.Store) llm.UsageRecorder {
 func llmModelOptions(cfg *config.Config) map[string]llm.ModelOptions {
 	out := make(map[string]llm.ModelOptions, len(cfg.ModelOptions))
 	for model, o := range cfg.ModelOptions {
-		out[model] = llm.ModelOptions{ReasoningEffort: o.ReasoningEffort, DropReasoning: !o.PassReasoning}
+		out[model] = llm.ModelOptions{ReasoningEffort: o.ReasoningEffort, DropReasoning: !o.PassReasoning, DropSignatures: !o.PassSignatures}
 	}
 	return out
 }

@@ -953,7 +953,7 @@ func toLLMToolCalls(tcs []types.ToolCall) []llm.ToolCall {
 	}
 	out := make([]llm.ToolCall, len(tcs))
 	for i, t := range tcs {
-		out[i] = llm.ToolCall{ID: t.ID, Type: "function", Function: llm.FunctionCall{Name: t.Name, Arguments: t.Arguments}}
+		out[i] = llm.ToolCall{ID: t.ID, Type: "function", Function: llm.FunctionCall{Name: t.Name, Arguments: t.Arguments}, ExtraContent: t.ExtraContent}
 	}
 	return out
 }
@@ -964,7 +964,7 @@ func fromLLMToolCalls(tcs []llm.ToolCall) []types.ToolCall {
 	}
 	out := make([]types.ToolCall, len(tcs))
 	for i, t := range tcs {
-		out[i] = types.ToolCall{ID: t.ID, Name: t.Function.Name, Arguments: t.Function.Arguments}
+		out[i] = types.ToolCall{ID: t.ID, Name: t.Function.Name, Arguments: t.Function.Arguments, ExtraContent: t.ExtraContent}
 	}
 	return out
 }

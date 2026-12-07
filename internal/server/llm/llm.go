@@ -12,6 +12,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -72,6 +73,10 @@ type ToolCall struct {
 	ID       string       `json:"id"`
 	Type     string       `json:"type"`
 	Function FunctionCall `json:"function"`
+	// ExtraContent is the provider's opaque per-call data (Gemini's
+	// {"google":{"thought_signature":…}}), sent back verbatim with the history.
+	// Dropped for models with pass_signatures: false.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 // FunctionCall holds the called function name and raw JSON arguments.
@@ -217,6 +222,8 @@ type ModelOptions struct {
 	// DropReasoning leaves earlier reasoning out of the messages sent (the
 	// default is to send it back).
 	DropReasoning bool
+	// DropSignatures leaves tool calls' extra_content out of the messages sent.
+	DropSignatures bool
 }
 
 // SetModelOptions sets the per-model options, keyed by model id.
@@ -287,6 +294,9 @@ func (p *OpenAICompatible) Chat(ctx context.Context, req ChatRequest) (<-chan Ch
 	msgs := req.Messages
 	if opts.DropReasoning {
 		msgs = withoutReasoning(msgs)
+	}
+	if opts.DropSignatures {
+		msgs = withoutSignatures(msgs)
 	}
 	body, err := json.Marshal(streamRequest{
 		Model:              model,
@@ -398,6 +408,7 @@ type jsonDelta struct {
 			Name      string `json:"name"`
 			Arguments string `json:"arguments"`
 		} `json:"function"`
+		ExtraContent json.RawMessage `json:"extra_content"`
 	} `json:"tool_calls"`
 	extra map[string]any
 }
@@ -510,6 +521,9 @@ func (p *OpenAICompatible) readStream(resp *http.Response, model string, out cha
 					acc.Function.Name = tc.Function.Name
 				}
 				acc.Function.Arguments += tc.Function.Arguments
+				if len(tc.ExtraContent) > 0 && string(tc.ExtraContent) != "null" {
+					acc.ExtraContent = tc.ExtraContent
+				}
 			}
 		}
 	}
@@ -559,6 +573,29 @@ func withoutReasoning(msgs []Message) []Message {
 			out = append([]Message(nil), msgs...)
 		}
 		out[i].ReasoningContent = ""
+	}
+	if out == nil {
+		return msgs
+	}
+	return out
+}
+
+// withoutSignatures returns msgs with tool calls' extra_content removed,
+// copying only what it changes (the caller's slices stay intact).
+func withoutSignatures(msgs []Message) []Message {
+	var out []Message
+	for i, m := range msgs {
+		if !slices.ContainsFunc(m.ToolCalls, func(tc ToolCall) bool { return len(tc.ExtraContent) > 0 }) {
+			continue
+		}
+		if out == nil {
+			out = append([]Message(nil), msgs...)
+		}
+		tcs := append([]ToolCall(nil), m.ToolCalls...)
+		for j := range tcs {
+			tcs[j].ExtraContent = nil
+		}
+		out[i].ToolCalls = tcs
 	}
 	if out == nil {
 		return msgs

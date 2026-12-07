@@ -2,6 +2,7 @@
 package types
 
 import (
+	"encoding/json"
 	"strconv"
 	"time"
 )
@@ -13,6 +14,11 @@ const (
 	RoleOwner = "owner"
 	RoleAdmin = "admin"
 	RoleUser  = "user"
+)
+
+// Bits of users.flags (a bitmap in the system db).
+const (
+	UserDeveloperFlag = 1 // a developer of the harness
 )
 
 // IsOwner reports whether the role may manage users (owner only).
@@ -480,6 +486,9 @@ type ToolCall struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"` // raw JSON string of arguments
+	// ExtraContent is the provider's opaque per-call data (e.g. a Gemini thought
+	// signature), stored so it can be sent back to the model; clients ignore it.
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 // CreateSessionRequest is the body of POST /sessions.

@@ -223,9 +223,15 @@ type ModelSpec struct {
 	// needs it in tool-calling conversations. Set false for a model whose API
 	// rejects the field.
 	PassReasoning *bool `yaml:"pass_reasoning"`
-	// The same two for the fallback model (chat role).
+	// PassSignatures sends tool calls' provider data (extra_content, e.g.
+	// Gemini's thought signatures) back with the history. Default true; Gemini
+	// reasons better across tool steps with it. Set false for a model whose API
+	// rejects the field.
+	PassSignatures *bool `yaml:"pass_signatures"`
+	// The same three for the fallback model (chat role).
 	FallbackReasoningEffort string `yaml:"fallback_reasoning_effort"`
 	FallbackPassReasoning   *bool  `yaml:"fallback_pass_reasoning"`
+	FallbackPassSignatures  *bool  `yaml:"fallback_pass_signatures"`
 	// Tools (aux role only) offers the WebFetch analysis model tools to follow
 	// links / compute. Default enabled; set false for a small aux that answers
 	// purely from the fetched content (extraction-only). See WebFetchConfig.Tools.
@@ -267,10 +273,11 @@ type RoutingConfig struct {
 }
 
 // ModelOptions are a model's request settings (see ModelSpec.ReasoningEffort
-// and PassReasoning).
+// PassReasoning, PassSignatures).
 type ModelOptions struct {
 	ReasoningEffort string
 	PassReasoning   bool
+	PassSignatures  bool
 }
 
 // Price is the per-1K-token cost for a model.
@@ -774,15 +781,16 @@ func (c *Config) resolveModelSuite() error {
 	c.ModelOptions = map[string]ModelOptions{}
 	for _, m := range []struct {
 		model, effort string
-		pass          *bool
+		pass, sigs    *bool
 	}{
-		{chat.Model, chat.ReasoningEffort, chat.PassReasoning},
-		{aux.Model, aux.ReasoningEffort, aux.PassReasoning},
-		{vis.Model, vis.ReasoningEffort, vis.PassReasoning},
-		{chat.FallbackModel, chat.FallbackReasoningEffort, chat.FallbackPassReasoning},
+		{chat.Model, chat.ReasoningEffort, chat.PassReasoning, chat.PassSignatures},
+		{aux.Model, aux.ReasoningEffort, aux.PassReasoning, aux.PassSignatures},
+		{vis.Model, vis.ReasoningEffort, vis.PassReasoning, vis.PassSignatures},
+		{chat.FallbackModel, chat.FallbackReasoningEffort, chat.FallbackPassReasoning, chat.FallbackPassSignatures},
 	} {
 		if _, ok := c.ModelOptions[m.model]; m.model != "" && !ok {
-			c.ModelOptions[m.model] = ModelOptions{ReasoningEffort: m.effort, PassReasoning: m.pass == nil || *m.pass}
+			c.ModelOptions[m.model] = ModelOptions{ReasoningEffort: m.effort,
+				PassReasoning: m.pass == nil || *m.pass, PassSignatures: m.sigs == nil || *m.sigs}
 		}
 	}
 

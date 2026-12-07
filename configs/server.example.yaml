@@ -44,7 +44,11 @@ data_retention_days: 7     # delete session logs + per-user tmp dumps older than
 #   pass_reasoning           send the model's earlier reasoning back with the history
 #                            (`reasoning_content`); default true, which DeepSeek V4 needs
 #                            with tools. false for an API that rejects the field.
-#     fallback_reasoning_effort / fallback_pass_reasoning: the same for fallback_model
+#   pass_signatures          send tool calls' provider data (`extra_content`, e.g. Gemini
+#                            thought signatures) back with the history; default true.
+#                            false for an API that rejects the field.
+#     fallback_reasoning_effort / fallback_pass_reasoning / fallback_pass_signatures:
+#                            the same for fallback_model
 # Switching the embed model usually changes `dim`, which requires recreating the
 # vec0 tables — run `harlequin-server reindex-vectors`.
 model_suite: "local"   # "local" / "openrouter" / "deepseek" below, or your own
