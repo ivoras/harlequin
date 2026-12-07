@@ -99,6 +99,13 @@ configured and the user registered a chat id) — before asking where to send a
 notification (e.g. for a scheduled job).
 **Example:** `notify_channels({})`
 
+### `developer_request`
+**Why:** record a request for the harness developers — a tool, permission or
+feature the agent is missing — so it can be built later. Stored with the user
+id and a timestamp in the system db (`developer_requests`); it does not solve
+the current task.
+**Example:** `developer_request({"request": "A tool to read .pptx slides; the user asked for a summary of a deck."})`
+
 ### `send_email` (only when SMTP is configured: `email.smtp_host`)
 **Why:** e-mail one recipient, rendered from Markdown (plain-text + HTML parts).
 Pass exactly one of `markdown` (inline body) or `doc` (a saved document, e.g.
