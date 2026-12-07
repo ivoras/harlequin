@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { toast } from "../lib/stores";
+  import { renderMarkdown } from "../lib/markdown";
   import type { DeveloperRequest } from "../lib/types";
 
   let items = $state<DeveloperRequest[]>([]);
@@ -76,7 +77,7 @@
               <button class="primary small" onclick={() => save(d)} disabled={!draft.trim()}>Save</button>
             </div>
           {:else}
-            <div style="white-space:pre-wrap;">{d.request}</div>
+            <div class="md">{@html renderMarkdown(d.request)}</div>
           {/if}
         </div>
       {/each}
