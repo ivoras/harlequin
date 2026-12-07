@@ -8,6 +8,7 @@
 package jsrun
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -283,8 +284,19 @@ func (r *Runner) makeFetch(vm *goja.Runtime) HostFunc {
 		obj := vm.NewObject()
 		_ = obj.Set("status", resp.StatusCode)
 		_ = obj.Set("body", string(body))
+		_ = obj.Set("bytes", newUint8Array(vm, body))
 		return obj
 	}
+}
+
+// newUint8Array wraps b (without copying) as a JS Uint8Array.
+func newUint8Array(vm *goja.Runtime, b []byte) goja.Value {
+	u8, _ := goja.AssertConstructor(vm.Get("Uint8Array"))
+	arr, err := u8(nil, vm.ToValue(vm.NewArrayBuffer(b)))
+	if err != nil {
+		throwf(vm, "Uint8Array: %s", err.Error())
+	}
+	return arr
 }
 
 // makeFetchVia routes fetch() through the configured Fetcher (any public host,
@@ -301,6 +313,8 @@ func (r *Runner) makeFetchVia(vm *goja.Runtime, ctx context.Context, f Fetcher) 
 		obj := vm.NewObject()
 		_ = obj.Set("status", res.Status)
 		_ = obj.Set("body", string(res.Body))
+		// Copied: the array shares its Go slice, and res.Body may be the fetcher's cache entry.
+		_ = obj.Set("bytes", newUint8Array(vm, bytes.Clone(res.Body)))
 		_ = obj.Set("finalUrl", res.FinalURL)
 		_ = obj.Set("contentType", res.ContentType)
 		return obj
@@ -463,12 +477,7 @@ func (r *Runner) hostAPI(vm *goja.Runtime, rc RunContext) map[string]HostFunc {
 		if err != nil {
 			throwf(vm, "FSError: %s", err.Error())
 		}
-		u8, _ := goja.AssertConstructor(vm.Get("Uint8Array"))
-		arr, err := u8(nil, vm.ToValue(vm.NewArrayBuffer(b)))
-		if err != nil {
-			throwf(vm, "FSError: %s", err.Error())
-		}
-		return arr
+		return newUint8Array(vm, b)
 	}
 	api["__fs_write"] = func(call goja.FunctionCall) goja.Value {
 		// Typed arrays export as Go slices of their element type: a Uint8Array is

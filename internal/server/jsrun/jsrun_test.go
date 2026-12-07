@@ -9,9 +9,15 @@ import (
 	"github.com/ivoras/harlequin/internal/server/sandboxfs"
 )
 
-type fakeFetcher struct{ body string }
+type fakeFetcher struct {
+	body string
+	raw  []byte // when set, returned as-is (shared, like the real fetcher's cache)
+}
 
 func (f fakeFetcher) FetchRaw(_ context.Context, url string) (FetchResult, error) {
+	if f.raw != nil {
+		return FetchResult{Status: 200, Body: f.raw, FinalURL: url, ContentType: "image/tiff"}, nil
+	}
 	return FetchResult{Status: 200, Body: []byte(f.body), FinalURL: url, ContentType: "text/html"}, nil
 }
 
@@ -39,6 +45,28 @@ println(rows[1].attrs.href);
 	want := "2\nSolar subsidy\n/c/2\n"
 	if res.Output != want {
 		t.Fatalf("output = %q, want %q", res.Output, want)
+	}
+}
+
+// fetch().bytes carries the body unmangled (body is a string, which can't), and
+// writing into it must not reach the fetcher's (cached, shared) slice.
+func TestFetchBytesToFile(t *testing.T) {
+	raw := []byte{'I', 'I', 42, 0, 0xff, 0x80}
+	tmp := sandboxfs.New(t.TempDir(), sandboxfs.Options{})
+	r := New(Options{Fetcher: fakeFetcher{raw: raw}})
+	code := `
+var b = fetch("https://example.test/x.tif").bytes;
+tmp.write("x.tif", b);
+b[0] = 0;
+`
+	if res, err := r.Run(code, RunContext{Tmp: tmp}); err != nil {
+		t.Fatalf("Run: %v\noutput: %s", err, res.Output)
+	}
+	if got, err := tmp.Read("x.tif"); err != nil || string(got) != "II*\x00\xff\x80" {
+		t.Fatalf("x.tif on disk = %q, %v", got, err)
+	}
+	if raw[0] != 'I' {
+		t.Fatalf("script wrote through to the fetcher's slice: %q", raw)
 	}
 }
 
