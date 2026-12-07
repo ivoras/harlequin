@@ -7,6 +7,20 @@ export interface User {
   id: number;
   email: string;
   role: string; // "owner" | "admin" | "user"
+  flags?: number; // bitmap; see UserDeveloperFlag
+  created_at: string;
+}
+
+export const UserDeveloperFlag = 1;
+export function isDeveloper(u: User | null | undefined): boolean {
+  return ((u?.flags ?? 0) & UserDeveloperFlag) !== 0;
+}
+
+export interface DeveloperRequest {
+  id: number;
+  user_id: number;
+  email: string; // empty when the account is gone
+  request: string;
   created_at: string;
 }
 

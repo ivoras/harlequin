@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { view, activeProject, user, type View } from "../lib/stores";
-  import { isOwner } from "../lib/types";
+  import { isDeveloper, isOwner } from "../lib/types";
   import { sc } from "../lib/session.svelte";
   import { switchToProject, leaveActiveProject, cleanTitle } from "../lib/project";
   import { ensureSession } from "../lib/workspace";
@@ -64,6 +64,9 @@
     ];
     if (isOwner($user?.role)) {
       out.push({ group: "Go to", label: "Users", icon: "users", hint: "settings", run: () => ui.openSettings("users") });
+    }
+    if (isDeveloper($user)) {
+      out.push({ group: "Go to", label: "Developer requests", icon: "tool", hint: "settings", run: () => ui.openSettings("developers") });
     }
     if ($activeProject) {
       out.push({ group: "Go to", label: "Team chat", icon: "users", hint: $activeProject.name, run: () => ui.openInspector("team") });

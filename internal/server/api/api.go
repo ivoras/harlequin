@@ -143,6 +143,9 @@ func (s *Server) Router() http.Handler {
 			r.Post("/users", s.handleCreateUser)
 			r.Patch("/users/{id}", s.handleUpdateUser)
 			r.Delete("/users/{id}", s.handleDeleteUser)
+			r.Get("/developer/requests", s.handleListDeveloperRequests)
+			r.Put("/developer/requests/{id}", s.handleUpdateDeveloperRequest)
+			r.Delete("/developer/requests/{id}", s.handleDeleteDeveloperRequest)
 			r.Get("/users/directory", s.handleUserDirectory)
 
 			r.Get("/sessions", s.handleListSessions)

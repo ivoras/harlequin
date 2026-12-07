@@ -2,7 +2,7 @@
   import { api, setToken } from "../lib/api";
   import { user, toast } from "../lib/stores";
   import { switchUI } from "../lib/uipref";
-  import { isElevated, isOwner } from "../lib/types";
+  import { isDeveloper, isElevated, isOwner } from "../lib/types";
   import Hats from "../views/Hats.svelte";
   import Mcp from "../views/Mcp.svelte";
   import Config from "../views/Config.svelte";
@@ -10,6 +10,7 @@
   import AllProjects from "../views/AllProjects.svelte";
   import Audit from "../views/Audit.svelte";
   import Users from "../views/Users.svelte";
+  import Developers from "../views/Developers.svelte";
   import Icon from "./Icon.svelte";
   import { ui, type SettingsTab } from "./state.svelte";
   import { theme, setTheme, type ThemePref } from "./theme.svelte";
@@ -27,6 +28,7 @@
     { id: "config", label: "Config", icon: "key" },
     { id: "usage", label: "Usage", icon: "chart" },
     ...(isOwner($user?.role) ? [{ id: "audit" as SettingsTab, label: "Audit", icon: "shield" }] : []),
+    ...(isDeveloper($user) ? [{ id: "developers" as SettingsTab, label: "Developers", icon: "tool" }] : []),
   ]);
   const themes: { id: ThemePref; label: string; icon: string }[] = [
     { id: "system", label: "System", icon: "monitor" },
@@ -147,6 +149,8 @@
         <AllProjects />
       {:else if ui.settingsTab === "audit" && isOwner($user?.role)}
         <Audit />
+      {:else if ui.settingsTab === "developers" && isDeveloper($user)}
+        <Developers />
       {/if}
     </div>
   </div>

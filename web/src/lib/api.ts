@@ -8,7 +8,7 @@ import type {
   MCPTestResult, MCPAuthStartResult, CronJob, CreateCronJobRequest,
   UpdateCronJobRequest, UsageRecord, UsageDay, UsageUser, Notification, Document, CreateDocumentRequest,
   CreateMemoryRequest, UpdateMemoryRequest, Project, ProjectInvite, ChatUnreadProject, AlignResult, ContextBreakdown,
-  IngestJobStatus,
+  IngestJobStatus, DeveloperRequest,
 } from "./types";
 
 const TOKEN_KEY = "harlequin.token";
@@ -150,6 +150,11 @@ export const api = {
   updateUser: (id: number, r: { role?: string; password?: string; send_email?: boolean }) =>
     req<{ email_sent: boolean; email_error?: string }>("PATCH", `/users/${id}`, r),
   deleteUser: (id: number) => req<void>("DELETE", `/users/${id}`),
+
+  // developer requests filed by the agent (developer-flagged accounts only)
+  developerRequests: () => reqList<DeveloperRequest>("GET", "/developer/requests"),
+  updateDeveloperRequest: (id: number, request: string) => req<void>("PUT", `/developer/requests/${id}`, { request }),
+  deleteDeveloperRequest: (id: number) => req<void>("DELETE", `/developer/requests/${id}`),
 
   // sessions
   listSessions: (query = "") =>

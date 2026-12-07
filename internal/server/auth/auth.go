@@ -110,7 +110,7 @@ func (s *Store) ChangePassword(ctx context.Context, email, password string) erro
 // ListUsers returns all accounts ordered by id.
 func (s *Store) ListUsers(ctx context.Context) ([]types.User, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT id, email, role, created_at FROM users ORDER BY id`)
+		`SELECT id, email, role, flags, created_at FROM users ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -118,7 +118,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]types.User, error) {
 	var out []types.User
 	for rows.Next() {
 		var u types.User
-		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Email, &u.Role, &u.Flags, &u.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
@@ -198,8 +198,8 @@ func (s *Store) EmailByID(ctx context.Context, id int64) (string, error) {
 // UserByID returns an account by id (ErrUserNotFound when it is gone).
 func (s *Store) UserByID(ctx context.Context, id int64) (*types.User, error) {
 	var u types.User
-	err := s.db.QueryRowContext(ctx, `SELECT id, email, role, created_at FROM users WHERE id = ?`, id).
-		Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt)
+	err := s.db.QueryRowContext(ctx, `SELECT id, email, role, flags, created_at FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Email, &u.Role, &u.Flags, &u.CreatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUserNotFound
 	}
@@ -248,13 +248,14 @@ func guardLastOwner(ctx context.Context, tx *sql.Tx, id int64, newRole string) e
 func (s *Store) Login(ctx context.Context, email, password string) (string, *types.User, error) {
 	var (
 		id   int64
-		hash string
-		role string
-		ct   time.Time
+		hash  string
+		role  string
+		flags int64
+		ct    time.Time
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT id, password_hash, role, created_at FROM users WHERE email = ?`, email).
-		Scan(&id, &hash, &role, &ct)
+		`SELECT id, password_hash, role, flags, created_at FROM users WHERE email = ?`, email).
+		Scan(&id, &hash, &role, &flags, &ct)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil, ErrInvalidCredentials
 	}
@@ -276,7 +277,7 @@ func (s *Store) Login(ctx context.Context, email, password string) (string, *typ
 	if err != nil {
 		return "", nil, err
 	}
-	user := &types.User{ID: id, Email: email, Role: role, CreatedAt: ct}
+	user := &types.User{ID: id, Email: email, Role: role, Flags: flags, CreatedAt: ct}
 	return token, user, nil
 }
 
@@ -439,10 +440,10 @@ func (s *Store) UserForToken(ctx context.Context, token string) (*types.User, er
 		expiresAt sql.NullTime
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT u.id, u.email, u.role, u.created_at, t.expires_at
+		`SELECT u.id, u.email, u.role, u.flags, u.created_at, t.expires_at
 		 FROM api_tokens t JOIN users u ON u.id = t.user_id
 		 WHERE t.token_sha256 = ?`, sha256Hex(token)).
-		Scan(&u.ID, &u.Email, &u.Role, &u.CreatedAt, &expiresAt)
+		Scan(&u.ID, &u.Email, &u.Role, &u.Flags, &u.CreatedAt, &expiresAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}

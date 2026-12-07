@@ -35,6 +35,19 @@ type User struct {
 	ID        int64     `json:"id"`
 	Email     string    `json:"email"`
 	Role      string    `json:"role"` // "owner" | "admin" | "user"
+	Flags     int64     `json:"flags"` // bitmap of User*Flag
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// IsDeveloper reports whether the account is a developer of the harness.
+func (u *User) IsDeveloper() bool { return u.Flags&UserDeveloperFlag != 0 }
+
+// DeveloperRequest is one developer_request tool call, as listed to developers.
+type DeveloperRequest struct {
+	ID        int64     `json:"id"`
+	UserID    int64     `json:"user_id"`
+	Email     string    `json:"email"` // empty when the account is gone
+	Request   string    `json:"request"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
