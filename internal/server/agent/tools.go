@@ -525,7 +525,7 @@ Pass code inline, OR set script=<uri> to run a saved JavaScript file instead (NO
 		reg["developer_request"] = toolEntry{
 			def: fnTool("developer_request", "Send a request to the developers of this harness (the system you run in) for a tool, permission or feature it does not have yet, so it can be implemented in the future. Use it when you cannot do what the user asks, or can only do it poorly, because a capability is missing. Describe what is missing, what it would be used for, and the user's task that needed it. This does not solve the current task: still tell the user what you cannot do.", map[string]any{
 				"type": "object", "properties": map[string]any{
-					"request": map[string]any{"type": "string", "description": "The missing tool, permission or feature, and why it is needed"},
+					"request": map[string]any{"type": "string", "description": "The missing tool, permission or feature, and why it is needed (Markdown is accepted)"},
 				},
 				"required": []string{"request"},
 			}),

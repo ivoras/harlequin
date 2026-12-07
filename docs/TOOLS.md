@@ -101,7 +101,8 @@ notification (e.g. for a scheduled job).
 
 ### `developer_request`
 **Why:** record a request for the harness developers — a tool, permission or
-feature the agent is missing — so it can be built later. Stored with the user
+feature the agent is missing — so it can be built later (Markdown is accepted
+and rendered in the Developers tab). Stored with the user
 id and a timestamp in the system db (`developer_requests`); it does not solve
 the current task. Developer-flagged accounts review, edit and delete them under
 Settings → Developers in the desktop web UI (`/developer/requests`).
