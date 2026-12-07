@@ -458,8 +458,31 @@ func (r *Runner) hostAPI(vm *goja.Runtime, rc RunContext) map[string]HostFunc {
 		}
 		return vm.ToValue(string(b))
 	}
+	api["__fs_read_bytes"] = func(call goja.FunctionCall) goja.Value {
+		b, err := fsRoot(call.Argument(0).String()).Read(call.Argument(1).String())
+		if err != nil {
+			throwf(vm, "FSError: %s", err.Error())
+		}
+		u8, _ := goja.AssertConstructor(vm.Get("Uint8Array"))
+		arr, err := u8(nil, vm.ToValue(vm.NewArrayBuffer(b)))
+		if err != nil {
+			throwf(vm, "FSError: %s", err.Error())
+		}
+		return arr
+	}
 	api["__fs_write"] = func(call goja.FunctionCall) goja.Value {
-		if err := fsRoot(call.Argument(0).String()).Write(call.Argument(1).String(), []byte(call.Argument(2).String())); err != nil {
+		// Typed arrays export as Go slices of their element type: a Uint8Array is
+		// written as raw bytes, anything else (string, number…) as its UTF-8 text.
+		var data []byte
+		switch v := call.Argument(2).Export().(type) {
+		case []byte:
+			data = v
+		case goja.ArrayBuffer:
+			data = v.Bytes()
+		default:
+			data = []byte(call.Argument(2).String())
+		}
+		if err := fsRoot(call.Argument(0).String()).Write(call.Argument(1).String(), data); err != nil {
 			throwf(vm, "FSError: %s", err.Error())
 		}
 		return goja.Undefined()
@@ -549,7 +572,9 @@ function __mkfs(area){
   }
   return {
     read:   function(n){ return __fs_read(area, p(n)); },
+    readBytes: function(n){ return __fs_read_bytes(area, p(n)); },
     write:  function(n, d){ return __fs_write(area, p(n), d); },
+    writeBytes: function(n, d){ return __fs_write(area, p(n), d); },
     list:   function(g){ return __fs_list(area, p(g || "")); },
     remove: function(n){ return __fs_remove(area, p(n)); },
     exists: function(n){ return __fs_exists(area, p(n)); }

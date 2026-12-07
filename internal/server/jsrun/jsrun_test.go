@@ -72,15 +72,26 @@ tmp.write("scratch.txt", "hi");
 println(storage.read("fzoeu/recipe.json"));
 println(storage.exists("fzoeu/recipe.json"));
 println(tmp.read("scratch.txt"));
+var raw = new Uint8Array([0, 255, 128, 10, 0xc3]);
+tmp.write("raw.bin", raw);
+tmp.writeBytes("view.bin", raw.subarray(1, 3));
+tmp.write("buf.bin", raw.buffer);
+var back = tmp.readBytes("raw.bin");
+println(back instanceof Uint8Array, Array.prototype.join.call(back, ","));
 `
 	r := New(Options{})
 	out, runErr := r.Run(code, RunContext{Storage: store, Tmp: tmp})
 	if runErr != nil {
 		t.Fatalf("Run: %v\noutput: %s", runErr, out.Output)
 	}
-	want := "{\"last\":\"abc\"}\ntrue\nhi\n"
+	want := "{\"last\":\"abc\"}\ntrue\nhi\ntrue 0,255,128,10,195\n"
 	if out.Output != want {
 		t.Fatalf("output = %q, want %q", out.Output, want)
+	}
+	for name, want := range map[string]string{"raw.bin": "\x00\xff\x80\n\xc3", "view.bin": "\xff\x80", "buf.bin": "\x00\xff\x80\n\xc3"} {
+		if b, err := tmp.Read(name); err != nil || string(b) != want {
+			t.Errorf("%s on disk = %q, %v; want %q", name, b, err, want)
+		}
 	}
 }
 
