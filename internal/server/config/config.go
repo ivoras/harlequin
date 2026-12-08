@@ -65,6 +65,7 @@ type Config struct {
 	ModelSuites       map[string]ModelSuite   `yaml:"model_suites"`
 	Providers         []ProviderConfig        `yaml:"-"` // built from the active model suite
 	Routing           RoutingConfig           `yaml:"-"` // built from the active model suite
+	AuxModel          string                  `yaml:"-"` // suite's aux model (WebFetch, titles, doc descriptions, memory judging); "" = use chat
 	Prices            map[string]Price        `yaml:"prices"`
 	ContextWindows    map[string]int          `yaml:"context_windows"` // model id -> max input tokens
 	ModelOptions      map[string]ModelOptions `yaml:"-"`               // model id -> request options, from the active model suite
@@ -177,7 +178,8 @@ type WebUIConfig struct {
 
 // ModelSuite is a named bundle of the three model roles a deployment runs: the
 // chat model that drives conversation, a small aux model for delegate work
-// (WebFetch/WebFetchDOM analysis), and the embedding model. Selecting a suite
+// (WebFetch/WebFetchDOM analysis, titles, document descriptions, memory
+// judging), and the embedding model. Selecting a suite
 // (Config.ModelSuite) swaps all three — endpoints, models, keys, and params — at
 // once. See resolveModelSuite for how it expands into providers/embeddings.
 type ModelSuite struct {
@@ -805,6 +807,7 @@ func (c *Config) resolveModelSuite() error {
 	c.Embeddings.Local = suite.Embed.Local
 
 	c.Agent.WebFetch.Model = webFetchModel
+	c.AuxModel = webFetchModel
 	if chat.Temperature != nil {
 		c.Agent.Temperature = chat.Temperature
 	}

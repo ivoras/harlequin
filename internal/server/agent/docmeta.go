@@ -67,6 +67,7 @@ func (a *Agent) describeOnce(ctx context.Context, title, text string, timeout ti
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	out, _, err := a.completeOnce(ctx, llm.ChatRequest{
+		Model: a.BackgroundModel,
 		Messages: []llm.Message{
 			{Role: llm.RoleSystem, Content: describeSystemPrompt},
 			// Said again after the text: a long document in another language

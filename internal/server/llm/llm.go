@@ -202,6 +202,27 @@ type Provider interface {
 	Chat(ctx context.Context, req ChatRequest) (<-chan Chunk, error)
 }
 
+// WithModel returns p with requests that name no model sent to model; p itself
+// when model is empty.
+func WithModel(p Provider, model string) Provider {
+	if model == "" {
+		return p
+	}
+	return modelProvider{p, model}
+}
+
+type modelProvider struct {
+	Provider
+	model string
+}
+
+func (m modelProvider) Chat(ctx context.Context, req ChatRequest) (<-chan Chunk, error) {
+	if req.Model == "" {
+		req.Model = m.model
+	}
+	return m.Provider.Chat(ctx, req)
+}
+
 // OpenAICompatible talks to any OpenAI-compatible /chat/completions endpoint.
 type OpenAICompatible struct {
 	name           string

@@ -103,6 +103,9 @@ type Agent struct {
 	// WebFetchModel is the model used to analyse fetched web content (a small,
 	// fast model). Empty uses the provider's default model.
 	WebFetchModel string
+	// BackgroundModel serves session titles and document descriptions (memory
+	// extraction stays on the chat model). Empty uses the provider's default model.
+	BackgroundModel string
 	// WebFetchTemperature is the sampling temperature for the content-analysis
 	// call (low, for consistent extraction; separate from the chat Temperature).
 	WebFetchTemperature float64

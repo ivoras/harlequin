@@ -153,6 +153,7 @@ func (a *Agent) generateTitle(ctx context.Context, msgs []types.Message) (string
 	var err error
 	if !a.RunBackgroundLLM(ctx, func(jobCtx context.Context) {
 		text, _, err = a.completeOnce(jobCtx, llm.ChatRequest{
+			Model: a.BackgroundModel,
 			Messages: []llm.Message{
 				{Role: llm.RoleSystem, Content: sys},
 				{Role: llm.RoleUser, Content: "Session:\n" + transcript + languageHint(msgs) + "\n\nTitle:"},

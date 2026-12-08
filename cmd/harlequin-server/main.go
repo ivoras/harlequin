@@ -161,7 +161,7 @@ func main() {
 	memStore.SetSlotSearchWeight(cfg.Memory.SlotSearchWeightValue())
 	memStore.SetSearchMaxDistance(cfg.Memory.SearchMaxDistanceValue())
 	if cfg.Memory.ConflictCheckEnabled() {
-		memStore.SetConflictJudge(router, cfg.Memory.ConflictCandidates)
+		memStore.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
 	}
 	docStore := documents.NewStore(store.Shared, embedder)
 	docStore.SetChunkConfig(documents.ChunkConfig{
@@ -295,6 +295,7 @@ func main() {
 		WebSearch:           websearch.New(cfg.WebSearch.APIKey, cfg.WebSearch.APIBase),
 		MCP:                 mcpManager,
 		WebFetchModel:       cfg.Agent.WebFetch.Model,
+		BackgroundModel:     cfg.AuxModel,
 		WebFetchTemperature: cfg.Agent.WebFetch.TemperatureValue(),
 		WebFetchTools:       cfg.Agent.WebFetch.ToolsEnabledValue(),
 		ReportTiming:        cfg.Agent.ReportTiming,

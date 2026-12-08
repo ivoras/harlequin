@@ -169,7 +169,8 @@ Skill and prompt templates can read the non-secret settings with `ctx.config("se
 
 `server.yaml` defines the models in `model_suites` and selects one with `model_suite`
 (required). A suite names the three roles: **chat** (drives the conversation), **aux**
-(small/fast model for WebFetch analysis; omit it to reuse chat) and **embed**
+(small/fast model for web-page analysis, session titles, document descriptions and
+memory conflict checks; omit it to reuse chat) and **embed**
 (embeddings). The example config ships `local` (llama.cpp lineup), `openrouter` and
 `deepseek` (hosted). Everything about a model is declared next to its name: `price`,
 `context_window`, `local: true` (a model served on this machine, so background LLM work

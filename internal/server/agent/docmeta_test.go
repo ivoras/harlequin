@@ -29,12 +29,16 @@ func TestLanguageName(t *testing.T) {
 	}
 }
 
-// Descriptions are requested in the organisation's language.
+// Descriptions are requested in the organisation's language, from the
+// background (aux) model.
 func TestDescribeUsesOrgLanguage(t *testing.T) {
 	var req llm.ChatRequest
-	a := &Agent{Provider: oneShotProvider{&req}, OrgLanguage: "hr"}
+	a := &Agent{Provider: oneShotProvider{&req}, OrgLanguage: "hr", BackgroundModel: "aux-m"}
 	if got := a.describeOnce(context.Background(), "Lease", "This lease agreement...", 5*time.Second); got != "Ugovor o najmu" {
 		t.Fatalf("description %q", got)
+	}
+	if req.Model != "aux-m" {
+		t.Fatalf("model = %q, want the background model", req.Model)
 	}
 	if len(req.Messages) != 2 || !strings.HasSuffix(req.Messages[1].Content, "Write the description in Croatian.") {
 		t.Fatalf("prompt: %+v", req.Messages)

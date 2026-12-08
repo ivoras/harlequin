@@ -26,7 +26,8 @@ data_retention_days: 7     # delete session logs + per-user tmp dumps older than
 
 # Models. A model suite names the three model roles this server runs: chat
 # (drives the conversation), aux (small/fast model for WebFetch/WebFetchDOM
-# analysis; omit it, or make it equal to chat, to reuse chat) and embed
+# analysis, session titles, document descriptions and memory conflict checks;
+# omit it, or make it equal to chat, to reuse chat) and embed
 # (embeddings). `model_suite` selects the active one (required).
 #
 # Everything about a model sits next to its name:

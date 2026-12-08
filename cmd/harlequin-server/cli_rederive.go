@@ -62,10 +62,10 @@ func runRederiveDocMemories(args []string) {
 	router.SetFallbackModel(cfg.Routing.FallbackModel)
 	mem := memory.NewStore(store.Shared, embedder)
 	if cfg.Memory.ConflictCheckEnabled() {
-		mem.SetConflictJudge(router, cfg.Memory.ConflictCandidates)
+		mem.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
 	}
 	docs := documents.NewStore(store.Shared, embedder)
-	ag := &agent.Agent{Provider: router, Storage: store, Memory: mem, Docs: docs, MemDefaultTTL: cfg.Memory.DefaultTTL.D()}
+	ag := &agent.Agent{Provider: router, BackgroundModel: cfg.AuxModel, Storage: store, Memory: mem, Docs: docs, MemDefaultTTL: cfg.Memory.DefaultTTL.D()}
 	ctx := context.Background()
 
 	// A user to act as where a document does not say who added it.

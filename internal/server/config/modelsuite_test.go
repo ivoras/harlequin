@@ -34,8 +34,8 @@ func TestResolveModelSuiteDistinctAux(t *testing.T) {
 	if c.Routing.DefaultProvider != "chat" || c.Routing.ModelRules["aux-m"] != "aux" {
 		t.Fatalf("routing = %+v", c.Routing)
 	}
-	if c.Agent.WebFetch.Model != "aux-m" {
-		t.Fatalf("web_fetch model = %q", c.Agent.WebFetch.Model)
+	if c.Agent.WebFetch.Model != "aux-m" || c.AuxModel != "aux-m" {
+		t.Fatalf("web_fetch model = %q, aux model = %q", c.Agent.WebFetch.Model, c.AuxModel)
 	}
 	if c.Embeddings.Model != "embed-m" || c.Embeddings.Dim != 1024 || c.Embeddings.QueryPrefix != "query: " {
 		t.Fatalf("embeddings = %+v", c.Embeddings)
@@ -93,8 +93,8 @@ func TestResolveModelSuiteSharedAux(t *testing.T) {
 	if len(c.Routing.ModelRules) != 0 {
 		t.Fatalf("no model rules expected, got %+v", c.Routing.ModelRules)
 	}
-	if c.Agent.WebFetch.Model != "" {
-		t.Fatalf("web_fetch model should be empty (use default), got %q", c.Agent.WebFetch.Model)
+	if c.Agent.WebFetch.Model != "" || c.AuxModel != "" {
+		t.Fatalf("web_fetch/aux model should be empty (use default), got %q / %q", c.Agent.WebFetch.Model, c.AuxModel)
 	}
 	if c.Embeddings.Dim != 2560 {
 		t.Fatalf("embed dim = %d", c.Embeddings.Dim)
