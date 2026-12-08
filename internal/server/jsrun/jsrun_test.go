@@ -10,13 +10,14 @@ import (
 )
 
 type fakeFetcher struct {
-	body string
-	raw  []byte // when set, returned as-is (shared, like the real fetcher's cache)
+	body      string
+	raw       []byte // when set, returned as-is (shared, like the real fetcher's cache)
+	truncated bool
 }
 
 func (f fakeFetcher) FetchRaw(_ context.Context, url string) (FetchResult, error) {
 	if f.raw != nil {
-		return FetchResult{Status: 200, Body: f.raw, FinalURL: url, ContentType: "image/tiff"}, nil
+		return FetchResult{Status: 200, Body: f.raw, Truncated: f.truncated, FinalURL: url, ContentType: "image/tiff"}, nil
 	}
 	return FetchResult{Status: 200, Body: []byte(f.body), FinalURL: url, ContentType: "text/html"}, nil
 }
@@ -48,25 +49,33 @@ println(rows[1].attrs.href);
 	}
 }
 
-// fetch().bytes carries the body unmangled (body is a string, which can't), and
-// writing into it must not reach the fetcher's (cached, shared) slice.
+// fetch().bytes carries the body unmangled (body is a string, which can't),
+// writing into it must not reach the fetcher's (cached, shared) slice, and a
+// truncated body is reported: truncated is set and .bytes throws.
 func TestFetchBytesToFile(t *testing.T) {
 	raw := []byte{'I', 'I', 42, 0, 0xff, 0x80}
 	tmp := sandboxfs.New(t.TempDir(), sandboxfs.Options{})
-	r := New(Options{Fetcher: fakeFetcher{raw: raw}})
 	code := `
-var b = fetch("https://example.test/x.tif").bytes;
+var r = fetch("https://example.test/x.tif");
+println(r.truncated, JSON.stringify(r).indexOf("bytes") < 0);
+var b = r.bytes;
 tmp.write("x.tif", b);
 b[0] = 0;
 `
-	if res, err := r.Run(code, RunContext{Tmp: tmp}); err != nil {
-		t.Fatalf("Run: %v\noutput: %s", err, res.Output)
+	res, err := New(Options{Fetcher: fakeFetcher{raw: raw}}).Run(code, RunContext{Tmp: tmp})
+	if err != nil || res.Output != "false true\n" {
+		t.Fatalf("Run: %v\noutput: %q", err, res.Output)
 	}
 	if got, err := tmp.Read("x.tif"); err != nil || string(got) != "II*\x00\xff\x80" {
 		t.Fatalf("x.tif on disk = %q, %v", got, err)
 	}
 	if raw[0] != 'I' {
 		t.Fatalf("script wrote through to the fetcher's slice: %q", raw)
+	}
+
+	res, err = New(Options{Fetcher: fakeFetcher{raw: raw, truncated: true}}).Run(code, RunContext{Tmp: tmp})
+	if err == nil || !strings.Contains(err.Error(), "FetchError") || res.Output != "true true\n" {
+		t.Fatalf("truncated: err %v, output %q; want a FetchError after \"true true\"", err, res.Output)
 	}
 }
 

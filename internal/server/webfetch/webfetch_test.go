@@ -65,36 +65,40 @@ func TestPrivateIP(t *testing.T) {
 	}
 }
 
-func TestDecodeBodyGzip(t *testing.T) {
-	var buf bytes.Buffer
-	gz := gzip.NewWriter(&buf)
-	_, _ = gz.Write([]byte("hello gzipped world"))
-	_ = gz.Close()
-
-	resp := &http.Response{
-		Header: http.Header{"Content-Encoding": {"gzip"}},
-		Body:   io.NopCloser(bytes.NewReader(buf.Bytes())),
+func TestDecodeBody(t *testing.T) {
+	gzipped := func(s string) []byte {
+		var buf bytes.Buffer
+		gz := gzip.NewWriter(&buf)
+		_, _ = gz.Write([]byte(s))
+		_ = gz.Close()
+		return buf.Bytes()
 	}
-	got, err := decodeBody(resp)
-	if err != nil {
-		t.Fatal(err)
+	atCap, overCap := strings.Repeat("a", maxBodyBytes), strings.Repeat("a", maxBodyBytes+1)
+	for _, tc := range []struct {
+		name, encoding string
+		raw            []byte
+		wantLen        int
+		wantTruncated  bool
+	}{
+		{"identity", "", []byte("plain"), 5, false},
+		{"gzip", "gzip", gzipped("hello gzipped world"), 19, false},
+		{"identity at cap", "", []byte(atCap), maxBodyBytes, false},
+		{"identity over cap", "", []byte(overCap), maxBodyBytes, true},
+		{"gzip over cap", "gzip", gzipped(overCap), maxBodyBytes, true},
+	} {
+		resp := &http.Response{
+			Header: http.Header{"Content-Encoding": {tc.encoding}},
+			Body:   io.NopCloser(bytes.NewReader(tc.raw)),
+		}
+		got, truncated, err := decodeBody(resp)
+		if err != nil || len(got) != tc.wantLen || truncated != tc.wantTruncated {
+			t.Errorf("%s: len %d truncated %v err %v; want len %d truncated %v", tc.name, len(got), truncated, err, tc.wantLen, tc.wantTruncated)
+		}
 	}
+	// The small cases also keep their content.
+	got, _, _ := decodeBody(&http.Response{Header: http.Header{"Content-Encoding": {"gzip"}}, Body: io.NopCloser(bytes.NewReader(gzipped("hello gzipped world")))})
 	if string(got) != "hello gzipped world" {
-		t.Errorf("got %q", got)
-	}
-}
-
-func TestDecodeBodyIdentity(t *testing.T) {
-	resp := &http.Response{
-		Header: http.Header{},
-		Body:   io.NopCloser(strings.NewReader("plain")),
-	}
-	got, err := decodeBody(resp)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != "plain" {
-		t.Errorf("got %q", got)
+		t.Errorf("gzip content = %q", got)
 	}
 }
 

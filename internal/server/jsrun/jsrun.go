@@ -35,6 +35,7 @@ var ErrOutputCap = errors.New("jsrun: output cap exceeded")
 type FetchResult struct {
 	Status      int
 	Body        []byte
+	Truncated   bool // Body was cut at the fetcher's size cap
 	FinalURL    string
 	ContentType string
 }
@@ -280,13 +281,39 @@ func (r *Runner) makeFetch(vm *goja.Runtime) HostFunc {
 			throwf(vm, "FetchError: %s", err.Error())
 		}
 		defer resp.Body.Close()
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, int64(r.opts.OutputCap)))
-		obj := vm.NewObject()
-		_ = obj.Set("status", resp.StatusCode)
-		_ = obj.Set("body", string(body))
-		_ = obj.Set("bytes", newUint8Array(vm, body))
-		return obj
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, int64(r.opts.OutputCap)+1))
+		truncated := len(body) > r.opts.OutputCap
+		if truncated {
+			body = body[:r.opts.OutputCap]
+		}
+		return fetchResult(vm, FetchResult{Status: resp.StatusCode, Body: body, Truncated: truncated,
+			FinalURL: resp.Request.URL.String(), ContentType: strings.ToLower(resp.Header.Get("Content-Type"))})
 	}
+}
+
+// fetchResult builds fetch()'s return value. bytes is a getter, so it is built
+// only when read, stays out of JSON.stringify/console.log, and throws on a
+// truncated body (a cut binary is a corrupt file; body stays usable as text).
+func fetchResult(vm *goja.Runtime, r FetchResult) *goja.Object {
+	obj := vm.NewObject()
+	_ = obj.Set("status", r.Status)
+	_ = obj.Set("body", string(r.Body))
+	_ = obj.Set("truncated", r.Truncated)
+	_ = obj.Set("finalUrl", r.FinalURL)
+	_ = obj.Set("contentType", r.ContentType)
+	var arr goja.Value
+	getBytes := vm.ToValue(func(goja.FunctionCall) goja.Value {
+		if r.Truncated {
+			throwf(vm, "FetchError: response truncated at %d bytes, so .bytes would be an incomplete file", len(r.Body))
+		}
+		if arr == nil {
+			// Copied: the array shares its Go slice, and r.Body may be the fetcher's cache entry.
+			arr = newUint8Array(vm, bytes.Clone(r.Body))
+		}
+		return arr
+	})
+	_ = obj.DefineAccessorProperty("bytes", getBytes, nil, goja.FLAG_TRUE, goja.FLAG_FALSE) // configurable, not enumerable
+	return obj
 }
 
 // newUint8Array wraps b (without copying) as a JS Uint8Array.
@@ -310,14 +337,7 @@ func (r *Runner) makeFetchVia(vm *goja.Runtime, ctx context.Context, f Fetcher) 
 		if err != nil {
 			throwf(vm, "FetchError: %s", err.Error())
 		}
-		obj := vm.NewObject()
-		_ = obj.Set("status", res.Status)
-		_ = obj.Set("body", string(res.Body))
-		// Copied: the array shares its Go slice, and res.Body may be the fetcher's cache entry.
-		_ = obj.Set("bytes", newUint8Array(vm, bytes.Clone(res.Body)))
-		_ = obj.Set("finalUrl", res.FinalURL)
-		_ = obj.Set("contentType", res.ContentType)
-		return obj
+		return fetchResult(vm, res)
 	}
 }
 

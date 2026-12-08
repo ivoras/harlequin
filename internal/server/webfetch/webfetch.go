@@ -63,6 +63,8 @@ type Result struct {
 type RawResult struct {
 	// Body is the decoded, decompressed response body.
 	Body []byte
+	// Truncated is true when Body was cut at maxBodyBytes.
+	Truncated bool
 	// ContentType is the response Content-Type header, lowercased.
 	ContentType string
 	// FinalURL is the URL after following redirects.
@@ -212,7 +214,7 @@ func (c *Client) FetchRaw(ctx context.Context, url string) (RawResult, error) {
 		return RawResult{}, fmt.Errorf("server returned %s", resp.Status)
 	}
 
-	body, err := decodeBody(resp)
+	body, truncated, err := decodeBody(resp)
 	if err != nil {
 		return RawResult{}, err
 	}
@@ -224,6 +226,7 @@ func (c *Client) FetchRaw(ctx context.Context, url string) (RawResult, error) {
 
 	raw := RawResult{
 		Body:        body,
+		Truncated:   truncated,
 		ContentType: strings.ToLower(resp.Header.Get("Content-Type")),
 		FinalURL:    finalURL,
 		Status:      resp.StatusCode,
@@ -418,26 +421,30 @@ func setBrowserHeaders(req *http.Request) {
 }
 
 // decodeBody reads and decompresses the response body per Content-Encoding,
-// capping the amount read.
-func decodeBody(resp *http.Response) ([]byte, error) {
-	limited := io.LimitReader(resp.Body, maxBodyBytes)
-	var reader io.Reader = limited
+// keeping at most maxBodyBytes of the decoded body; truncated reports a cut.
+func decodeBody(resp *http.Response) (body []byte, truncated bool, err error) {
+	var reader io.Reader = resp.Body
 	switch strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))) {
 	case "gzip":
-		gz, err := gzip.NewReader(limited)
+		gz, err := gzip.NewReader(resp.Body)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		defer gz.Close()
 		reader = gz
 	case "deflate":
-		fr := flate.NewReader(limited)
+		fr := flate.NewReader(resp.Body)
 		defer fr.Close()
 		reader = fr
 	case "br":
-		reader = brotli.NewReader(limited)
+		reader = brotli.NewReader(resp.Body)
 	}
-	return io.ReadAll(io.LimitReader(reader, maxBodyBytes))
+	// One byte past the cap tells "exactly at the cap" from "cut off".
+	body, err = io.ReadAll(io.LimitReader(reader, maxBodyBytes+1))
+	if len(body) > maxBodyBytes {
+		return body[:maxBodyBytes], true, err
+	}
+	return body, false, err
 }
 
 func looksLikeHTML(b []byte) bool {

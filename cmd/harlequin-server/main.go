@@ -461,7 +461,7 @@ func (a webFetchAdapter) FetchRaw(ctx context.Context, url string) (jsrun.FetchR
 	if err != nil {
 		return jsrun.FetchResult{}, err
 	}
-	return jsrun.FetchResult{Status: r.Status, Body: r.Body, FinalURL: r.FinalURL, ContentType: r.ContentType}, nil
+	return jsrun.FetchResult{Status: r.Status, Body: r.Body, Truncated: r.Truncated, FinalURL: r.FinalURL, ContentType: r.ContentType}, nil
 }
 
 // emptySessionMaxAge: empty "New session" placeholders idle this long are

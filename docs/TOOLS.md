@@ -188,8 +188,10 @@ HTTP, and per-user file storage that the model can't do itself. The engine (goja
 is **ES5.1-compatible and supports much of ES6** (let/const, arrow functions,
 template literals, classes, destructuring, spread/rest, `for…of`, generators,
 Map/Set, Symbol, Promise, typed arrays, BigInt); emit output with `println()`/`print()`.
-Helpers: `fetch(url)` (`{status, body, bytes, finalUrl, contentType}`: `body` is
-text, `bytes` the raw body as a `Uint8Array` for binary downloads), `dom.parse/query/grep/json`, per-user `tmp.*`/`storage.*`
+Helpers: `fetch(url)` (`{status, body, bytes, truncated, finalUrl, contentType}`:
+`body` is text, `bytes` the raw body as a `Uint8Array` for binary downloads; a
+body over 5 MiB is cut, `truncated` is then true and reading `bytes` throws,
+since the file would be incomplete), `dom.parse/query/grep/json`, per-user `tmp.*`/`storage.*`
 stores (text by default; `readBytes(name)` returns a `Uint8Array`, and
 `write`/`writeBytes` given a `Uint8Array` or `ArrayBuffer` write raw bytes), and `load(uri)`/`include(uri)` for `skill://`/`storage://`/`tmp://` scripts.
 For documents: `read_doc(ref)` returns a document's (or sandbox file's) full text;
