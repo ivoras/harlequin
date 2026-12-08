@@ -124,7 +124,7 @@ func (a *Agent) webFetchDOM(ctx context.Context, rc *runContext, args map[string
 
 	a.logEvent(ctx, rc, sessionlog.TypeWebFetch, map[string]any{
 		"url": rawURL, "final_url": raw.FinalURL, "dom": true, "ok": true,
-		"cached": raw.Cached, "fetch_ms": fetchMS, "bytes": len(raw.Body),
+		"cached": raw.Cached, "fetch_ms": fetchMS, "bytes": len(raw.Body), "truncated": raw.Truncated,
 		"grep": grep, "selector": selector, "handle": handle, "prompt": prompt,
 	})
 	log.Printf("webfetchdom: GET %s (cached=%v, %dms, %d bytes, grep=%q, selector=%q)",
@@ -206,9 +206,10 @@ func (a *Agent) webFetchDOM(ctx context.Context, rc *runContext, args map[string
 	// follow links; `seen` (already holding this URL) bounds re-fetches.
 	if prompt != "" {
 		res := webfetch.Result{FinalURL: raw.FinalURL, Title: firstText(d, "title")}
-		return a.analyzeWeb(ctx, rc, webFetchDOMLabel, prompt, res, structured, depth, seen)
+		out, err := a.analyzeWeb(ctx, rc, webFetchDOMLabel, prompt, res, structured, depth, seen)
+		return withTruncatedNote(out, raw.Truncated), err
 	}
-	return structured, nil
+	return withTruncatedNote(structured, raw.Truncated), nil
 }
 
 // firstText returns the trimmed text of the first element matching selector.

@@ -106,7 +106,7 @@ func (a *Agent) webFetchGrep(ctx context.Context, rc *runContext, args map[strin
 	matches := grepHTML(string(raw.Body), re)
 	a.logEvent(ctx, rc, sessionlog.TypeWebFetch, map[string]any{
 		"url": rawURL, "final_url": raw.FinalURL, "grep": true, "ok": true,
-		"cached": raw.Cached, "fetch_ms": fetchMS, "bytes": len(raw.Body),
+		"cached": raw.Cached, "fetch_ms": fetchMS, "bytes": len(raw.Body), "truncated": raw.Truncated,
 		"pattern": pattern, "matches": len(matches), "prompt": prompt,
 	})
 	log.Printf("webfetchgrep: GET %s (cached=%v, %dms, %d bytes, pattern=%q, %d match(es))",
@@ -132,9 +132,10 @@ func (a *Agent) webFetchGrep(ctx context.Context, rc *runContext, args map[strin
 	// returning them raw (same path as WebFetch/WebFetchDOM).
 	if prompt != "" {
 		result := webfetch.Result{FinalURL: raw.FinalURL}
-		return a.analyzeWeb(ctx, rc, webFetchGrepLabel, prompt, result, matchText, depth, seen)
+		out, err := a.analyzeWeb(ctx, rc, webFetchGrepLabel, prompt, result, matchText, depth, seen)
+		return withTruncatedNote(out, raw.Truncated), err
 	}
-	return "URL: " + raw.FinalURL + "\n" + matchText, nil
+	return withTruncatedNote("URL: "+raw.FinalURL+"\n"+matchText, raw.Truncated), nil
 }
 
 // grepHTML returns, for each line of body that matches re: the whole line when

@@ -60,6 +60,16 @@ func webFetchToolDef() llm.Tool {
 	})
 }
 
+// withTruncatedNote appends a note to a tool result when the fetched page was
+// cut at the fetcher's size cap, so the model knows what's past it is missing.
+// Appended, not prepended: an "error:" result must keep its prefix.
+func withTruncatedNote(out string, truncated bool) string {
+	if !truncated {
+		return out
+	}
+	return out + fmt.Sprintf("\n\n[Note: the page is larger than %d MiB and was cut off there; anything past that point is missing.]", webfetch.MaxBodyMiB)
+}
+
 // webFetchEntry registers the WebFetch tool when a fetcher is configured.
 func (a *Agent) webFetchEntry() toolEntry {
 	return toolEntry{
@@ -112,7 +122,7 @@ func (a *Agent) webFetch(ctx context.Context, rc *runContext, args map[string]an
 	a.logEvent(ctx, rc, sessionlog.TypeWebFetch, map[string]any{
 		"url": rawURL, "final_url": res.FinalURL, "depth": depth, "ok": true,
 		"cached": res.Cached, "fetch_ms": fetchMS, "via_zyte": res.ViaZyte,
-		"bytes": len(res.Markdown), "title": res.Title,
+		"bytes": len(res.Markdown), "title": res.Title, "truncated": res.Truncated,
 	})
 	target := rawURL
 	if res.FinalURL != "" && res.FinalURL != rawURL {
@@ -132,7 +142,8 @@ func (a *Agent) webFetch(ctx context.Context, rc *runContext, args map[string]an
 		content = content[:webFetchMaxContent] + "\n\n[content truncated]"
 	}
 
-	return a.analyzeWeb(ctx, rc, webFetchLabel, prompt, res, content, depth, seen)
+	out, err := a.analyzeWeb(ctx, rc, webFetchLabel, prompt, res, content, depth, seen)
+	return withTruncatedNote(out, res.Truncated), err
 }
 
 // webDelegateLabel labels a delegated analysis call: source is the user-facing

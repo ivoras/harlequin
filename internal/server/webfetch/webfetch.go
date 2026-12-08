@@ -32,6 +32,8 @@ const (
 	cacheTTL = 15 * time.Minute
 	// maxBodyBytes caps how much of a response we read/convert.
 	maxBodyBytes = 5 << 20 // 5 MiB
+	// MaxBodyMiB is maxBodyBytes in MiB, for messages about a truncated body.
+	MaxBodyMiB = maxBodyBytes >> 20
 	// requestTimeout bounds a single Fetch (including redirects).
 	requestTimeout = 30 * time.Second
 	// zyteEndpoint is the Zyte API extract endpoint.
@@ -55,6 +57,8 @@ type Result struct {
 	Cached bool
 	// ViaZyte is true when the page was fetched through the Zyte API fallback.
 	ViaZyte bool
+	// Truncated is true when the page was cut at maxBodyBytes before conversion.
+	Truncated bool
 }
 
 // RawResult is a fetched page before any Markdown conversion: the decoded
@@ -146,7 +150,7 @@ func (c *Client) Fetch(ctx context.Context, url string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	res := Result{FinalURL: raw.FinalURL, Cached: raw.Cached, ViaZyte: raw.ViaZyte}
+	res := Result{FinalURL: raw.FinalURL, Cached: raw.Cached, ViaZyte: raw.ViaZyte, Truncated: raw.Truncated}
 	if strings.Contains(raw.ContentType, "html") || looksLikeHTML(raw.Body) {
 		md, title := htmlToMarkdown(raw.Body, raw.FinalURL)
 		res.Markdown = md

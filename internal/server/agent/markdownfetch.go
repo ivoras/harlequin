@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/ivoras/harlequin/internal/server/sessionlog"
+	"github.com/ivoras/harlequin/internal/server/webfetch"
 )
 
 // MarkdownConverter turns a document's bytes into Markdown. It is satisfied by
@@ -93,6 +94,10 @@ func (a *Agent) markdownFetch(ctx context.Context, rc *runContext, args map[stri
 		}
 	}
 	fetchMS := time.Since(start).Milliseconds()
+	// A cut web page still converts (noted below); a cut PDF/DOCX/… is a corrupt file.
+	if raw.Truncated && !strings.Contains(raw.ContentType, "html") {
+		return fmt.Sprintf("error: %s is larger than the %d MiB download limit, so the document would be incomplete; it cannot be converted", rawURL, webfetch.MaxBodyMiB), nil
+	}
 
 	filename, ok := markdownFetchFilename(raw.FinalURL, rawURL, raw.ContentType, raw.Body)
 	if !ok {
@@ -113,7 +118,7 @@ func (a *Agent) markdownFetch(ctx context.Context, rc *runContext, args map[stri
 	a.logEvent(ctx, rc, sessionlog.TypeWebFetch, map[string]any{
 		"tool": "MarkdownFetch", "url": rawURL, "final_url": raw.FinalURL, "ok": true,
 		"cached": raw.Cached, "via_zyte": raw.ViaZyte, "fetch_ms": fetchMS, "convert_ms": convMS,
-		"bytes": len(raw.Body), "md_chars": len(md), "file": filename,
+		"bytes": len(raw.Body), "md_chars": len(md), "file": filename, "truncated": raw.Truncated,
 	})
 	log.Printf("markdownfetch: %s (%s, %d bytes -> %d chars; fetch %dms, convert %dms)",
 		rawURL, filename, len(raw.Body), len(md), fetchMS, convMS)
@@ -130,7 +135,7 @@ func (a *Agent) markdownFetch(ctx context.Context, rc *runContext, args map[stri
 		r := []rune(md)
 		md = string(r[:markdownFetchMaxRunes]) + fmt.Sprintf("\n\n[content truncated at %d characters of %d]", markdownFetchMaxRunes, len(r))
 	}
-	return md + savedNote, nil
+	return withTruncatedNote(md+savedNote, raw.Truncated), nil
 }
 
 // markdownFetchSaveName normalises a save_file argument to a bare sandbox file

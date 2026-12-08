@@ -249,6 +249,9 @@ guard, 15-minute cache, and the Zyte fallback for 4xx when `ZYTE_API_KEY` is set
 **Why:** read a web page and get an AI answer about it — fetches the URL, converts
 HTML→Markdown, and analyses it with a small model. Best for "what does this page
 say" questions. (15-min cache; reports cross-host redirects to call again.)
+Pages are read up to 5 MiB; a longer one is cut there, and `WebFetch`,
+`WebFetchDOM`, `WebFetchGrep` and `MarkdownFetch` (for HTML) append a note saying so.
+`MarkdownFetch` refuses a cut document (PDF, DOCX, …), which would be incomplete.
 **Example:** `WebFetch({"url": "https://example.com/pricing", "prompt": "What are the plan tiers and prices?"})`
 
 ### `MarkdownFetch`
