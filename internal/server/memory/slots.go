@@ -317,7 +317,7 @@ func (s *Store) BackfillSlotKeyEmbeddings(ctx context.Context, db *sql.DB, progr
 
 // SlotMemory pairs a memory with its slot key/value (for GLOB key lookups).
 type SlotMemory struct {
-	ID      string // composite memory id (u.N / s.N)
+	ID      string // composite memory id (mu.N / ms.N)
 	Key     string // slot key
 	Value   string // slot value
 	Content string // memory content

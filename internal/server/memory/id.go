@@ -6,9 +6,11 @@ import (
 )
 
 // Composite-id scopes. A memory's public id encodes which database file holds
-// it: "u.<localid>" for a per-user database, "s.<localid>" for the shared
-// database. Conflict-row ids reuse the same scheme to encode which database
-// holds the conflict record.
+// it: "mu.<localid>" for a per-user database, "ms.<localid>" for the shared
+// database, "mp.<localid>" for a project's. The "m" keeps memory ids apart from
+// document ids (u.N/s.N/p.N), which clients turn into document links; the old
+// unprefixed form is still accepted on input. Conflict-row ids reuse the same
+// scheme to encode which database holds the conflict record.
 const (
 	scopeUser    = "user"
 	scopeShared  = "shared"
@@ -39,31 +41,31 @@ func PublicScope(scope string) string {
 // encodeID builds a composite id from a scope and a local rowid. A qualified
 // project scope ("project:<id>", from an all-projects search) yields p<id>.N
 // so hits from different projects stay distinguishable; the session's own
-// project keeps plain p.N.
+// project keeps plain mp.N.
 func encodeID(scope string, local int64) string {
-	prefix := "u"
+	prefix := "mu"
 	if id, ok := strings.CutPrefix(scope, scopeProject+":"); ok {
-		prefix = "p" + id
+		prefix = "mp" + id
 	} else {
 		switch scope {
 		case scopeShared:
-			prefix = "s"
+			prefix = "ms"
 		case scopeProject:
-			prefix = "p"
+			prefix = "mp"
 		}
 	}
 	return prefix + "." + strconv.FormatInt(local, 10)
 }
 
 // publicScopeOf returns the user-facing scope label for a composite id,
-// including qualified project ids (p<id>.N). decodeID stays strict — u/s/p
+// including qualified project ids (mp<id>.N). decodeID stays strict — u/s/p
 // only — so mutation paths (memory_change/memory_delete) cannot silently
 // resolve a foreign-project id against the wrong database.
 func publicScopeOf(id string) string {
 	if sc, _, ok := decodeID(id); ok {
 		return PublicScope(sc)
 	}
-	if prefix, _, found := strings.Cut(id, "."); found && len(prefix) > 1 && prefix[0] == 'p' {
+	if prefix, _, found := strings.Cut(strings.TrimPrefix(id, "m"), "."); found && len(prefix) > 1 && prefix[0] == 'p' {
 		if _, err := strconv.ParseInt(prefix[1:], 10, 64); err == nil {
 			return PublicProject
 		}
@@ -71,9 +73,10 @@ func publicScopeOf(id string) string {
 	return ""
 }
 
-// decodeID splits a composite id back into its scope and local rowid.
+// decodeID splits a composite id (mu.N, or the older u.N) back into its scope
+// and local rowid.
 func decodeID(id string) (scope string, local int64, ok bool) {
-	prefix, num, found := strings.Cut(id, ".")
+	prefix, num, found := strings.Cut(strings.TrimPrefix(id, "m"), ".")
 	if !found {
 		return "", 0, false
 	}
@@ -91,4 +94,20 @@ func decodeID(id string) (scope string, local int64, ok bool) {
 	default:
 		return "", 0, false
 	}
+}
+
+// CanonicalID rewrites an id in the older unprefixed form (u.N) to the current
+// one (mu.N), so ids stored as text (memory_conflicts) compare equal.
+func CanonicalID(id string) string {
+	if scope, local, ok := decodeID(id); ok {
+		return encodeID(scope, local)
+	}
+	return id
+}
+
+// IsProjectID reports whether id names a memory in the session's project
+// (mp.N, or the older p.N).
+func IsProjectID(id string) bool {
+	scope, _, ok := decodeID(id)
+	return ok && scope == scopeProject
 }

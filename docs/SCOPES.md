@@ -6,9 +6,9 @@ and who can change it.
 
 | Scope | Who sees it | Stored in | Ids / labels |
 |-------|-------------|-----------|--------------|
-| **personal** | only you | `data/users/<id>/user.db` | memory `u.N`, document `u.N` (chunks `d.u.N`) |
-| **shared** (organisation) | everyone in the organisation | `data/shared.db` | memory `s.N`, document `s.N` (chunks `d.s.N`) |
-| **project** | the project's members | `data/projects/<id>/project.db` | memory `p.N`, document `p.N` (chunks `d.p.N`); from outside the project `p<project>.N`, e.g. `p3.17` |
+| **personal** | only you | `data/users/<id>/user.db` | memory `mu.N`, document `u.N` (chunks `d.u.N`) |
+| **shared** (organisation) | everyone in the organisation | `data/shared.db` | memory `ms.N`, document `s.N` (chunks `d.s.N`) |
+| **project** | the project's members | `data/projects/<id>/project.db` | memory `mp.N`, document `p.N` (chunks `d.p.N`); from outside the project `mp<project>.N` / `p<project>.N`, e.g. `p3.17` |
 
 The product always says **personal**. The API still calls this scope `user` for
 skills, memories and MCP servers (documents and hats use `personal`); it is the

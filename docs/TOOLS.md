@@ -52,16 +52,17 @@ Beyond these built-ins, two families of tools appear dynamically:
 answering, so the agent stays consistent across sessions.
 Searches personal + shared memory, plus the project's in a project session;
 `all_projects: true` also covers every project the user belongs to (hits there
-are labelled `p<project>.N` and are read-only). See [docs/SCOPES.md](docs/SCOPES.md).
+are labelled `mp<project>.N` and are read-only). See [docs/SCOPES.md](docs/SCOPES.md).
 **Example:** `memory_search({"query": "preferred currency"})`
-→ ranked hits, each with a composite id (`u.N`/`s.N`/`p.N`) and `slot_key` to use
-with `memory_change`/`memory_delete`.
+→ ranked hits, each with a composite id (`mu.N`/`ms.N`/`mp.N`) and `slot_key` to use
+with `memory_change`/`memory_delete`. Memory ids start with `m` so they are never
+mistaken for document ids; the older `u.N`/`s.N`/`p.N` form is still accepted.
 
 ### `memory_feedback`
 **Why:** after a `memory_search` whose results informed the answer, cite the
 memory ids that were actually useful. Measures memory usefulness (no learning
 yet); the model is told to call it whenever recalled memories helped.
-**Example:** `memory_feedback({"ids": ["u.4", "s.7"], "reason": "currency and company name"})`
+**Example:** `memory_feedback({"ids": ["mu.4", "ms.7"], "reason": "currency and company name"})`
 
 ### `memory_write`
 **Why:** persist a new durable fact. `scope` is `user` (personal; the default
@@ -76,7 +77,7 @@ an exact attribute (verbatim value, idempotent, no conflict check).
 ### `memory_change`
 **Why:** correct/update an existing fact in place (scope unchanged) instead of
 delete-then-add. Identify by `id` (preferred) or `slot_key`.
-**Example:** `memory_change({"id": "s.4", "content": "The company name is Acme Ltd."})`
+**Example:** `memory_change({"id": "ms.4", "content": "The company name is Acme Ltd."})`
 
 ### `memory_delete`
 **Why:** drop a fact that no longer holds, when there's no replacement.

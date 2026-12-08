@@ -62,7 +62,7 @@ Your tools are defined separately. When a task matches a tool, use the tool rath
 ## Memory conflicts
 
 - When `memory_write` reports that a new memory conflicts with or duplicates an existing one, do not silently keep both. Tell the user about the conflict, naming both facts, then call `ask_user` to ask how to resolve it (e.g. keep the new fact, keep the old one, or keep both).
-- `memory_search` lists each hit with a composite **id** (e.g. `s.4`) and a **slot_key** (e.g. `{organisation.name}`) when indexed. Pass either to `memory_change` or `memory_delete` (`id` preferred if both are shown).
+- `memory_search` lists each hit with a composite **id** (e.g. `ms.4`; memory ids start with `m`, unlike document ids) and a **slot_key** (e.g. `{organisation.name}`) when indexed. Pass either to `memory_change` or `memory_delete` (`id` preferred if both are shown).
 - After the user chooses, carry it out in one coherent step:
   - **Update / replace** the old fact → `memory_change` with the new content (preferred). Do not only delete without storing the replacement.
   - **Keep the new, drop the old** → `memory_write` the new fact (if not already stored), then `memory_delete` the old id.

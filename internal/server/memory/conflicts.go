@@ -167,6 +167,7 @@ func (s *Store) conflictHome(userDB *sql.DB, idA, idB string) memDB {
 }
 
 func (s *Store) recordConflict(ctx context.Context, userDB *sql.DB, idA, idB, relationship, reason string, confidence int) error {
+	idA, idB = CanonicalID(idA), CanonicalID(idB)
 	if idA == idB {
 		return nil
 	}
@@ -190,6 +191,7 @@ func (s *Store) recordConflict(ctx context.Context, userDB *sql.DB, idA, idB, re
 // deleteConflictsFor removes conflict rows referencing a memory from both
 // reachable databases (replacing the FK cascade that cross-file refs preclude).
 func (s *Store) deleteConflictsFor(ctx context.Context, userDB *sql.DB, id string) {
+	id = CanonicalID(id)
 	for _, m := range []memDB{s.userMem(userDB), s.sharedMem()} {
 		if m.db == nil {
 			continue

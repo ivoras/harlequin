@@ -106,7 +106,7 @@ func (a *Agent) buildTools(ctx context.Context, rc *runContext) map[string]toolE
 	reg := map[string]toolEntry{}
 
 	reg["memory_search"] = toolEntry{
-		def: fnTool("memory_search", "Search the user's and shared memory and finds remembered facts, preferences, habits and information about the user and their environment. Each hit includes composite id (u.N/s.N) and slot_key when present — use those with memory_change or memory_delete. Pass all_projects: true to also search the memories of every project the user is a member of (hits there are labelled p<project>.N, e.g. p3.5, and are read-only from this session).", map[string]any{
+		def: fnTool("memory_search", "Search the user's and shared memory and finds remembered facts, preferences, habits and information about the user and their environment. Each hit includes composite id (mu.N/ms.N) and slot_key when present — use those with memory_change or memory_delete. Pass all_projects: true to also search the memories of every project the user is a member of (hits there are labelled mp<project>.N, e.g. mp3.5, and are read-only from this session).", map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"query": map[string]any{"type": "string"},
@@ -143,10 +143,10 @@ func (a *Agent) buildTools(ctx context.Context, rc *runContext) map[string]toolE
 	}
 
 	reg["memory_feedback"] = toolEntry{
-		def: fnTool("memory_feedback", `Always call this tool after memory_search results are useful for your reply. Call it with the composite memory ids (e.g. u.4, s.7, p.2), then give your answer. Cite only useful memories — not every result, and not facts you judged irrelevant. This tool helps improve memory.`, map[string]any{
+		def: fnTool("memory_feedback", `Always call this tool after memory_search results are useful for your reply. Call it with the composite memory ids (e.g. mu.4, ms.7, mp.2), then give your answer. Cite only useful memories — not every result, and not facts you judged irrelevant. This tool helps improve memory.`, map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Composite memory ids that informed the answer, e.g. [\"u.4\",\"s.7\"]"},
+				"ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Composite memory ids that informed the answer, e.g. [\"mu.4\",\"ms.7\"]"},
 				"reason": map[string]any{"type": "string", "description": "Optional: brief note on how they were used."},
 			},
 			"required": []string{"ids"},
@@ -156,7 +156,7 @@ func (a *Agent) buildTools(ctx context.Context, rc *runContext) map[string]toolE
 			cited := coerceStringSlice(args["ids"])
 			accepted := 0
 			for _, id := range cited {
-				id = strings.TrimSpace(id)
+				id = memory.CanonicalID(strings.TrimSpace(id))
 				if id == "" {
 					continue
 				}
@@ -274,10 +274,10 @@ Optionally pass slot_key to file the fact under an exact attribute key (e.g. "us
 	}
 
 	reg["memory_change"] = toolEntry{
-		def: fnTool("memory_change", `Replace the content of an existing memory (same composite id; scope unchanged). Identify the memory by id (u.N, s.N or — in a project session — p.N) or slot_key (e.g. organisation.name) from memory_search or /memory — id is preferred if both are known. Use when the user corrects or updates a fact. Prefer this over memory_delete alone when a replacement is known.`, map[string]any{
+		def: fnTool("memory_change", `Replace the content of an existing memory (same composite id; scope unchanged). Identify the memory by id (mu.N, ms.N or — in a project session — mp.N) or slot_key (e.g. organisation.name) from memory_search or /memory — id is preferred if both are known. Use when the user corrects or updates a fact. Prefer this over memory_delete alone when a replacement is known.`, map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"id":       map[string]any{"type": "string", "description": "Composite memory id, e.g. s.4"},
+				"id":       map[string]any{"type": "string", "description": "Composite memory id, e.g. ms.4"},
 				"slot_key": map[string]any{"type": "string", "description": "Normalized slot key, e.g. organisation.name"},
 				"content":  map[string]any{"type": "string"},
 			},
@@ -292,8 +292,8 @@ Optionally pass slot_key to file the fact under an exact attribute key (e.g. "us
 			if strings.TrimSpace(content) == "" {
 				return "error: content is required", nil
 			}
-			// Project memories ("p.<n>") live in the project DB.
-			if rc.projectDB != nil && strings.HasPrefix(id, "p.") {
+			// Project memories ("mp.<n>") live in the project DB.
+			if rc.projectDB != nil && memory.IsProjectID(id) {
 				mem, err := a.Memory.ProjectChange(ctx, rc.projectDB, id, content)
 				if err != nil {
 					return fmt.Sprintf("error: project memory %s not found", id), nil
@@ -323,7 +323,7 @@ Optionally pass slot_key to file the fact under an exact attribute key (e.g. "us
 	}
 
 	reg["memory_delete"] = toolEntry{
-		def: fnTool("memory_delete", `Delete a memory by id (u.N/s.N, or p.N in a project session) or slot_key from memory_search or /memory. Use when discarding a fact with no replacement, or after memory_change/memory_write stored the replacement. Never delete alone when the user asked to update a value.`, map[string]any{
+		def: fnTool("memory_delete", `Delete a memory by id (mu.N/ms.N, or mp.N in a project session) or slot_key from memory_search or /memory. Use when discarding a fact with no replacement, or after memory_change/memory_write stored the replacement. Never delete alone when the user asked to update a value.`, map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"id":       map[string]any{"type": "string", "description": "Composite memory id"},
@@ -335,8 +335,8 @@ Optionally pass slot_key to file the fact under an exact attribute key (e.g. "us
 			if errMsg != "" {
 				return errMsg, nil
 			}
-			// Project memories ("p.<n>") live in the project DB.
-			if rc.projectDB != nil && strings.HasPrefix(id, "p.") {
+			// Project memories ("mp.<n>") live in the project DB.
+			if rc.projectDB != nil && memory.IsProjectID(id) {
 				if err := a.Memory.ProjectDelete(ctx, rc.projectDB, id); err != nil {
 					return fmt.Sprintf("error: project memory %s not found", id), nil
 				}

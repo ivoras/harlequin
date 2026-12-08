@@ -19,7 +19,7 @@ const crossScopeShortlistK = 8
 // attribute as a proposed slot key — a write that would put the same attribute in
 // both shared and personal memory, which is disallowed.
 type CrossScopeMatch struct {
-	ID    string // composite memory id in the other scope (u.N / s.N)
+	ID    string // composite memory id in the other scope (mu.N / ms.N)
 	Key   string // the existing slot key
 	Value string // the existing slot value
 	Exact bool   // true when the keys are identical (deterministic); false = judge-confirmed

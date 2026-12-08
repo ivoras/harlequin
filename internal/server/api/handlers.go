@@ -961,9 +961,9 @@ func (s *Server) handlePatchMemory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// p.N + project=<id>: a project memory (members only). Project memories
+	// mp.N + project=<id>: a project memory (members only). Project memories
 	// don't support slots (ProjectAdd never indexes any).
-	if projectID, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64); projectID > 0 && strings.HasPrefix(id, "p.") {
+	if projectID, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64); projectID > 0 && memory.IsProjectID(id) {
 		if member, _ := s.Projects.IsMember(r.Context(), projectID, u.ID); !member {
 			writeErr(w, http.StatusForbidden, "not a member of this project")
 			return
@@ -1042,8 +1042,8 @@ func (s *Server) handlePatchMemory(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.UserFromContext(r.Context())
 	id := chi.URLParam(r, "id")
-	// p.N + project=<id>: a project memory (members only).
-	if projectID, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64); projectID > 0 && strings.HasPrefix(id, "p.") {
+	// mp.N + project=<id>: a project memory (members only).
+	if projectID, _ := strconv.ParseInt(r.URL.Query().Get("project"), 10, 64); projectID > 0 && memory.IsProjectID(id) {
 		if member, _ := s.Projects.IsMember(r.Context(), projectID, u.ID); !member {
 			writeErr(w, http.StatusForbidden, "not a member of this project")
 			return

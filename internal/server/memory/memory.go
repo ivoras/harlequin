@@ -6,7 +6,7 @@
 // shared database. Because both files are structurally identical, every
 // per-file operation is implemented once on the memDB type (a handle plus its
 // scope label); the Store just selects which memDB to use. A memory's public id
-// is composite ("u.<localid>" / "s.<localid>") so a user's fused view of both
+// is composite ("mu.<localid>" / "ms.<localid>") so a user's fused view of both
 // files is unambiguous.
 package memory
 
@@ -198,9 +198,9 @@ func (s *Store) add(ctx context.Context, userDB *sql.DB, m types.CreateMemoryReq
 }
 
 // docRefFor is the scoped id of document docID in the scope of memory memID
-// ("p3.7" + 12 -> "p3.12"): a derived memory lives beside its document.
+// ("mp3.7" + 12 -> "p3.12"): a derived memory lives beside its document.
 func docRefFor(memID string, docID int64) string {
-	prefix, _, _ := strings.Cut(memID, ".")
+	prefix, _, _ := strings.Cut(strings.TrimPrefix(memID, "m"), ".")
 	return prefix + "." + strconv.FormatInt(docID, 10)
 }
 
@@ -375,7 +375,7 @@ func (s *Store) SearchFused(ctx context.Context, userDB, projDB *sql.DB, query s
 // SearchFusedAcross is SearchFused extended with additional project corpora
 // (all-projects search): foreign maps a project id to its open database, and
 // hits from those corpora carry qualified p<id>.N memory ids. The session's
-// own project (projDB, may be nil) keeps plain p.N ids.
+// own project (projDB, may be nil) keeps plain mp.N ids.
 func (s *Store) SearchFusedAcross(ctx context.Context, userDB, projDB *sql.DB, foreign map[int64]*sql.DB, query string, userID int64, limit int) ([]types.SearchResult, error) {
 	if limit <= 0 {
 		limit = 8
@@ -460,7 +460,7 @@ func (s *Store) attachSlotsToResults(ctx context.Context, userDB, projDB *sql.DB
 }
 
 // attachSlotsAcross is attachSlotsToResults for a result set that may include
-// qualified project ids (p<id>.N); mems supplies the open databases those ids
+// qualified project ids (mp<id>.N); mems supplies the open databases those ids
 // resolve against, matched by scope.
 func (s *Store) attachSlotsAcross(ctx context.Context, userDB, projDB *sql.DB, mems []memDB, results []types.SearchResult) {
 	byScope := map[string]memDB{}
@@ -470,8 +470,8 @@ func (s *Store) attachSlotsAcross(ctx context.Context, userDB, projDB *sql.DB, m
 	for i, r := range results {
 		scope, local, ok := decodeID(r.ID)
 		if !ok {
-			// Qualified project id: recover the scope from its p<id> prefix.
-			prefix, num, found := strings.Cut(r.ID, ".")
+			// Qualified project id: recover the scope from its mp<id> prefix.
+			prefix, num, found := strings.Cut(strings.TrimPrefix(r.ID, "m"), ".")
 			if !found || len(prefix) < 2 || prefix[0] != 'p' {
 				continue
 			}

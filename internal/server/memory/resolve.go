@@ -11,7 +11,7 @@ import (
 // ErrAmbiguousRef is returned when a slot key matches more than one memory.
 var ErrAmbiguousRef = errors.New("ambiguous memory reference")
 
-// ResolveRef maps a composite id (p.N / s.N / u.N) or a normalized slot_key to
+// ResolveRef maps a composite id (mp.N / ms.N / mu.N, or the older p.N / s.N / u.N) or a normalized slot_key to
 // the memory id to act on. Slot keys resolve across scopes in precedence order
 // (project → shared → user): the first scope holding the key wins, so a deeper
 // scope shadows a shallower one. Composite ids must exist and be visible.
@@ -20,7 +20,8 @@ func (s *Store) ResolveRef(ctx context.Context, userDB, projDB *sql.DB, ref stri
 	if ref == "" {
 		return "", ErrNotFound
 	}
-	if scope, _, ok := decodeID(ref); ok {
+	if scope, local, ok := decodeID(ref); ok {
+		ref = encodeID(scope, local)
 		if scope == scopeProject {
 			if projDB == nil {
 				return "", ErrNotFound

@@ -43,7 +43,7 @@ type memoryEditorSavedMsg struct {
 func (m *Model) openMemoryEditor(id string, projectID int64) tea.Cmd {
 	return func() tea.Msg {
 		ctx := context.Background()
-		if strings.HasPrefix(id, "p.") {
+		if strings.HasPrefix(id, "mp.") || strings.HasPrefix(id, "p.") { // p.N: ids from before the "m" prefix
 			if projectID == 0 {
 				return memoryEditorLoadedMsg{err: fmt.Errorf("no active project — switch with /project use <name> first")}
 			}
@@ -52,7 +52,7 @@ func (m *Model) openMemoryEditor(id string, projectID int64) tea.Cmd {
 				return memoryEditorLoadedMsg{err: err}
 			}
 			for i := range mems {
-				if mems[i].ID == id {
+				if mems[i].ID == id || mems[i].ID == "m"+id {
 					return memoryEditorLoadedMsg{mem: &mems[i], projectID: projectID}
 				}
 			}

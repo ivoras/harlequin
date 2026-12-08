@@ -56,7 +56,7 @@ func (s *Store) ProjectList(ctx context.Context, projDB *sql.DB, limit int) ([]t
 }
 
 // ProjectChange replaces a project memory's content in place (same composite
-// id, "p.<n>"), re-embedding it for search.
+// id, "mp.<n>"), re-embedding it for search.
 func (s *Store) ProjectChange(ctx context.Context, projDB *sql.DB, id, content string) (*types.Memory, error) {
 	scope, local, ok := decodeID(id)
 	if !ok || scope != scopeProject {
@@ -80,7 +80,7 @@ func (s *Store) ProjectChange(ctx context.Context, projDB *sql.DB, id, content s
 	return &types.Memory{ID: id, Scope: scopeProject, Content: content}, nil
 }
 
-// ProjectDelete removes a project memory by its composite id ("p.<n>").
+// ProjectDelete removes a project memory by its composite id ("mp.<n>").
 func (s *Store) ProjectDelete(ctx context.Context, projDB *sql.DB, id string) error {
 	scope, local, ok := decodeID(id)
 	if !ok || scope != scopeProject {
