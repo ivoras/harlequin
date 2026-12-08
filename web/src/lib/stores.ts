@@ -36,6 +36,10 @@ export const lastModel = writable<string>("");
 // a take-off button; kept in sync on wear/off and session switches.
 export const wornHat = writable<string>("");
 
+// Reasoning effort sent with prompts: the user's saved pick, else the server's
+// default for the chat model ("" until loaded; the server then applies it).
+export const reasoningEffort = writable<string>("");
+
 // Transient toast notifications.
 export type Toast = { id: number; text: string; kind: "info" | "error" };
 export const toasts = writable<Toast[]>([]);

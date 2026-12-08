@@ -49,8 +49,9 @@ type askItem struct {
 
 // roleBlock is a rendered transcript entry.
 type roleBlock struct {
-	role string // user | assistant | thinking | tool | error | info | status
-	text string
+	role   string // user | assistant | thinking | tool | error | info | status
+	text   string
+	effort string // user: the reasoning effort the turn ran at ("" = not recorded)
 }
 
 // Model is the root TUI model.
@@ -86,6 +87,7 @@ type Model struct {
 	sessionID     int64
 	sessTitle     string // current session's title, shown in the header (auto-titled)
 	currentHat    string // hat worn by new sessions / the active one
+	effort        string // reasoning effort shown and sent with prompts (saved pick, else the configured default)
 	slashSel      int    // highlighted item in the slash-command autocomplete menu
 	user          *types.User
 	ctxMeter      contextMeterState
@@ -229,14 +231,18 @@ func (m *Model) bootstrapChat() tea.Cmd {
 		if err != nil {
 			return loginNeededMsg{}
 		}
+		var effort string // "" until known: the server then applies the saved or configured one
+		if cfg, err := m.client.GetConfig(ctx); err == nil {
+			effort = cfg[types.ReasoningEffortConfigKey]
+		}
 		if m.initialSessionID != 0 {
-			return chatReadyMsg{user: u, sessionID: m.initialSessionID, resume: true}
+			return chatReadyMsg{user: u, sessionID: m.initialSessionID, resume: true, effort: effort}
 		}
 		sess, err := m.client.CreateSession(ctx, "Session", "")
 		if err != nil {
 			return errMsg{err}
 		}
-		return chatReadyMsg{user: u, sessionID: sess.ID}
+		return chatReadyMsg{user: u, sessionID: sess.ID, effort: effort}
 	}
 }
 
@@ -246,7 +252,8 @@ type loginNeededMsg struct{}
 type chatReadyMsg struct {
 	user      *types.User
 	sessionID int64
-	resume    bool // load committed history + reconnect (vs. a fresh session)
+	resume    bool   // load committed history + reconnect (vs. a fresh session)
+	effort    string // the user's saved reasoning effort
 }
 
 // historyLoadedMsg carries committed messages fetched for a resume; they are held
@@ -331,6 +338,12 @@ func (m *Model) appendBlock(role, text string) {
 	m.refreshViewport()
 }
 
+// appendUser renders a user prompt with the reasoning effort its turn runs at.
+func (m *Model) appendUser(text, effort string) {
+	m.blocks = append(m.blocks, roleBlock{role: "user", text: text, effort: effort})
+	m.refreshViewport()
+}
+
 // flushStreaming commits any in-flight thinking and assistant text to the
 // transcript (chronological order: reasoning then text) and clears the buffers.
 // Called at every tool-call boundary and at turn end so that reasoning, answer
@@ -379,6 +392,9 @@ func (m *Model) refreshViewport() {
 func (m *Model) renderBlock(b roleBlock) string {
 	switch b.role {
 	case "user":
+		if b.effort != "" {
+			return m.wrapStyled(m.styles.User, "› "+b.text+"  ["+b.effort+"]")
+		}
 		return m.wrapStyled(m.styles.User, "› "+b.text)
 	case "command":
 		return m.renderCommand(b.text)

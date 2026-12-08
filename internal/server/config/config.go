@@ -61,24 +61,25 @@ type Config struct {
 	// VisionModelForOCR: when a PDF has no text in docling's fast mode, OCR it
 	// with the suite's `vision` model instead of docling's own OCR (which stays
 	// the fallback if the vision model fails). Default false.
-	VisionModelForOCR bool                    `yaml:"vision_model_for_ocr"`
-	ModelSuites       map[string]ModelSuite   `yaml:"model_suites"`
-	Providers         []ProviderConfig        `yaml:"-"` // built from the active model suite
-	Routing           RoutingConfig           `yaml:"-"` // built from the active model suite
-	AuxModel          string                  `yaml:"-"` // suite's aux model (WebFetch, titles, doc descriptions, memory judging); "" = use chat
-	Prices            map[string]Price        `yaml:"prices"`
-	ContextWindows    map[string]int          `yaml:"context_windows"` // model id -> max input tokens
-	ModelOptions      map[string]ModelOptions `yaml:"-"`               // model id -> request options, from the active model suite
-	Embeddings        EmbeddingsConfig        `yaml:"-"`               // built from the active model suite
-	Documents         DocumentsConfig         `yaml:"documents"`
-	Agent             AgentConfig             `yaml:"agent"`
-	Memory            MemoryConfig            `yaml:"memory"`
-	Sessions          SessionsConfig          `yaml:"sessions"`
-	MCP               MCPConfig               `yaml:"mcp"`
-	Auth              AuthConfig              `yaml:"auth"`
-	Email             email.Config            `yaml:"email"`
-	Telegram          TelegramConfig          `yaml:"telegram"`
-	WebSearch         WebSearchConfig         `yaml:"web_search"`
+	VisionModelForOCR   bool                    `yaml:"vision_model_for_ocr"`
+	ModelSuites         map[string]ModelSuite   `yaml:"model_suites"`
+	Providers           []ProviderConfig        `yaml:"-"` // built from the active model suite
+	Routing             RoutingConfig           `yaml:"-"` // built from the active model suite
+	AuxModel            string                  `yaml:"-"` // suite's aux model (WebFetch, titles, doc descriptions, memory judging); "" = use chat
+	ChatReasoningEffort string                  `yaml:"-"` // chat model's reasoning_effort: a chat turn's effort until the user picks one
+	Prices              map[string]Price        `yaml:"prices"`
+	ContextWindows      map[string]int          `yaml:"context_windows"` // model id -> max input tokens
+	ModelOptions        map[string]ModelOptions `yaml:"-"`               // model id -> request options, from the active model suite
+	Embeddings          EmbeddingsConfig        `yaml:"-"`               // built from the active model suite
+	Documents           DocumentsConfig         `yaml:"documents"`
+	Agent               AgentConfig             `yaml:"agent"`
+	Memory              MemoryConfig            `yaml:"memory"`
+	Sessions            SessionsConfig          `yaml:"sessions"`
+	MCP                 MCPConfig               `yaml:"mcp"`
+	Auth                AuthConfig              `yaml:"auth"`
+	Email               email.Config            `yaml:"email"`
+	Telegram            TelegramConfig          `yaml:"telegram"`
+	WebSearch           WebSearchConfig         `yaml:"web_search"`
 
 	// Secrets, populated from the environment (not YAML).
 	JWTSecret string `yaml:"-"`
@@ -808,6 +809,7 @@ func (c *Config) resolveModelSuite() error {
 
 	c.Agent.WebFetch.Model = webFetchModel
 	c.AuxModel = webFetchModel
+	c.ChatReasoningEffort = chat.ReasoningEffort
 	if chat.Temperature != nil {
 		c.Agent.Temperature = chat.Temperature
 	}

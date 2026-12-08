@@ -9,6 +9,14 @@ the same client or a different one. Harlequin is multi-user: an organisation
 shares one server, with shared memories, documents, skills, and projects on
 top of each user's private data.
 
+**How hard the model thinks.** Next to the message box (web) or with
+`/effort` (TUI) you pick the reasoning effort for your messages: **low**,
+**medium** or **high**. Higher effort is slower and costs more, but helps with
+hard questions. Your choice is remembered for all your clients; until you
+pick one, the server's default applies. Each of your messages shows the effort
+it ran at. Telegram and scheduled jobs use your last choice. Background work
+(reading web pages, titling sessions, describing documents) is not affected.
+
 This guide covers day-to-day usage. For installation and configuration, see
 the [README](../README.md); for architecture, see [AGENTS.md](../AGENTS.md).
 
@@ -507,6 +515,8 @@ typing to filter it, and pick a command with the arrow keys and Enter.
 | `/resume` | Pick an earlier session to resume from a list. |
 | `/resume <id>` | Resume a specific session by id. |
 | `/resume <query>` | Filter the session picker by title. |
+| `/effort` | Show the reasoning effort your messages are sent with. |
+| `/effort low\|medium\|high` | Set it; remembered for all your clients (the web apps have the same choice next to the message box). |
 | `/queue` | List messages you typed while the agent was busy (they are queued, not lost). |
 | `/queue del <n>` / `/queue clear` | Remove one queued message / all of them. |
 | `/download <tmp://file> [dest]` | Save a temporary file the assistant made (it writes its name as `tmp://…`) into the current directory or `dest`. In the web apps such names are download links in the chat. Temporary files are removed after a while. |

@@ -48,7 +48,7 @@ func TestMaxStepsForcesAnswerOrFailsLoudly(t *testing.T) {
 				return err
 			})
 			var events []types.StreamEvent
-			err = a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "question?", func(ev types.StreamEvent) { events = append(events, ev) })
+			err = a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "question?", "", func(ev types.StreamEvent) { events = append(events, ev) })
 			sawErr := false
 			for _, ev := range events {
 				sawErr = sawErr || (ev.Type == types.SSEError && strings.Contains(ev.Error, "used all 4 steps"))

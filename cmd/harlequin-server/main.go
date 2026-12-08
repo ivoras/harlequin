@@ -296,6 +296,7 @@ func main() {
 		MCP:                 mcpManager,
 		WebFetchModel:       cfg.Agent.WebFetch.Model,
 		BackgroundModel:     cfg.AuxModel,
+		ChatReasoningEffort: cfg.ChatReasoningEffort,
 		WebFetchTemperature: cfg.Agent.WebFetch.TemperatureValue(),
 		WebFetchTools:       cfg.Agent.WebFetch.ToolsEnabledValue(),
 		ReportTiming:        cfg.Agent.ReportTiming,
@@ -435,8 +436,8 @@ type sessionHubAgent struct {
 	sessions *session.Store
 }
 
-func (a sessionHubAgent) Run(ctx context.Context, projectID, sessionID, userID int64, username, role, api, iface, content string, emit func(types.StreamEvent)) error {
-	return a.ag.Run(ctx, projectID, sessionID, userID, username, role, api, iface, content, emit)
+func (a sessionHubAgent) Run(ctx context.Context, projectID, sessionID, userID int64, username, role, api, iface, content, effort string, emit func(types.StreamEvent)) error {
+	return a.ag.Run(ctx, projectID, sessionID, userID, username, role, api, iface, content, effort, emit)
 }
 
 func (a sessionHubAgent) LastMessageID(ctx context.Context, projectID, userID, sessionID int64) (int64, error) {

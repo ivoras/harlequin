@@ -217,13 +217,13 @@ func TestRunCompactsOldToolResultsInTheStepLoop(t *testing.T) {
 		sessID = s.ID
 		return err
 	})
-	if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "go", func(types.StreamEvent) {}); err != nil {
+	if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "go", "", func(types.StreamEvent) {}); err != nil {
 		t.Fatal(err)
 	}
 	turn1 := len(reqs)
 	// A second turn reloads the full results from the store and must stub them
 	// again exactly as the first turn did.
-	if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "more", func(types.StreamEvent) {}); err != nil {
+	if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "more", "", func(types.StreamEvent) {}); err != nil {
 		t.Fatal(err)
 	}
 	if len(reqs) != turn1+1 {

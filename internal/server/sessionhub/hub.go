@@ -23,7 +23,7 @@ import (
 type Agent interface {
 	// Run executes one turn, streaming events to emit. The context is the
 	// session's (not a request's), so it survives client disconnects.
-	Run(ctx context.Context, projectID, sessionID, userID int64, username, role, api, iface, content string, emit func(types.StreamEvent)) error
+	Run(ctx context.Context, projectID, sessionID, userID int64, username, role, api, iface, content, effort string, emit func(types.StreamEvent)) error
 	// LastMessageID returns the highest committed message id in the session: the
 	// watermark between durable history and the in-flight turn's replay buffer.
 	LastMessageID(ctx context.Context, projectID, userID, sessionID int64) (int64, error)
@@ -285,6 +285,7 @@ type liveSession struct {
 // MCP credentials — never as whoever happened to open the session first.
 type prompt struct {
 	content string
+	effort  string // reasoning effort picked for this prompt ("" = the sender's saved choice)
 	user    types.User
 }
 
@@ -371,7 +372,7 @@ func (ls *liveSession) runTurn(p prompt) {
 	ls.turnUser = p.user.ID
 	ls.mu.Unlock()
 
-	err := ls.hub.agent.Run(turnCtx, ls.projectID, ls.sessID, p.user.ID, p.user.Email, p.user.Role, ls.api, ls.iface, p.content, ls.emit)
+	err := ls.hub.agent.Run(turnCtx, ls.projectID, ls.sessID, p.user.ID, p.user.Email, p.user.Role, ls.api, ls.iface, p.content, p.effort, ls.emit)
 
 	ls.mu.Lock()
 	ls.running = false
@@ -518,8 +519,11 @@ func (s *Subscription) Resume(haveSeq int) (types.StreamEvent, []types.StreamEve
 	return s.ls.resume(s.sub, haveSeq)
 }
 
-// Submit queues a prompt for the session.
-func (s *Subscription) Submit(content string) { s.ls.submit(prompt{content: content, user: s.user}) }
+// Submit queues a prompt for the session, with the reasoning effort picked for
+// it ("" = the sender's saved choice).
+func (s *Subscription) Submit(content, effort string) {
+	s.ls.submit(prompt{content: content, effort: effort, user: s.user})
+}
 
 // Interrupt cancels the in-flight turn without ending the session.
 func (s *Subscription) Interrupt() { s.ls.interrupt() }

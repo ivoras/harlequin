@@ -112,6 +112,9 @@ type ChatRequest struct {
 	// UseFallback sends the request straight to the router's fallback model,
 	// skipping the primary (set by the agent after repeated mid-stream failures).
 	UseFallback bool
+	// ReasoningEffort, when set, replaces the model's configured effort for
+	// this call (the user's pick for a chat turn).
+	ReasoningEffort string
 }
 
 // Ptr returns a pointer to v (for optional request fields).
@@ -308,6 +311,9 @@ func (p *OpenAICompatible) Chat(ctx context.Context, req ChatRequest) (<-chan Ch
 	var templateKwargs map[string]any
 	opts := p.modelOpts[model]
 	effort := opts.ReasoningEffort
+	if req.ReasoningEffort != "" {
+		effort = req.ReasoningEffort
+	}
 	if req.DisableThinking {
 		templateKwargs = map[string]any{"enable_thinking": false}
 		effort = ""

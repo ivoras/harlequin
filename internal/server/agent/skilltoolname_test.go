@@ -117,7 +117,7 @@ func TestSkillToolsDeferredUntilLoaded(t *testing.T) {
 				return err
 			})
 			for _, prompt := range []string{"roll", "again"} {
-				if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", prompt, func(types.StreamEvent) {}); err != nil {
+				if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", prompt, "", func(types.StreamEvent) {}); err != nil {
 					t.Fatal(err)
 				}
 			}

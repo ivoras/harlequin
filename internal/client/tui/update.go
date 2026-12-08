@@ -90,6 +90,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case chatReadyMsg:
 		m.phase = phaseChat
 		m.user = msg.user
+		m.effort = msg.effort
 		m.switchSession(msg.sessionID)
 		m.sessTitle = ""
 		m.input.Placeholder = "Type a message, or /help for commands"
@@ -265,7 +266,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}()
 		// Flush any prompts queued while (re)connecting.
 		for _, p := range m.pendingSubmit {
-			_ = m.session.Submit(p)
+			_ = m.session.Submit(p, m.effort)
 		}
 		m.pendingSubmit = nil
 		return m, nil
@@ -408,7 +409,7 @@ func (m *Model) handleStreamEvent(ev types.StreamEvent) (tea.Model, tea.Cmd) {
 			break
 		}
 		m.flushStreaming()
-		m.appendBlock("user", ev.Text)
+		m.appendUser(ev.Text, ev.ReasoningEffort)
 		m.loading = true
 		m.refreshViewport()
 	case types.SSEPromptProgress:
@@ -699,7 +700,7 @@ func (m *Model) sendMessage(text string) tea.Cmd { return m.sendMessageAs(text, 
 // server (used by the ask flow to show concise answers but send full Q&A). Since
 // we render the prompt locally here, we skip the server's echo of it.
 func (m *Model) sendMessageAs(display, sendText string) tea.Cmd {
-	m.appendBlock("user", display)
+	m.appendUser(display, m.effort)
 	m.optimisticUser++
 	return m.startTurn(sendText)
 }
@@ -717,7 +718,7 @@ func (m *Model) startTurn(text string) tea.Cmd {
 		m.pendingSubmit = append(m.pendingSubmit, text)
 		return tea.Batch(thinkPulseTick(), m.openSessionCmd())
 	}
-	if err := m.session.Submit(text); err != nil {
+	if err := m.session.Submit(text, m.effort); err != nil {
 		// Socket died between turns: reopen and resume, then send.
 		m.session = nil
 		m.pendingSubmit = append(m.pendingSubmit, text)
@@ -842,7 +843,7 @@ func (m *Model) renderHistory(msgs []types.Message) {
 	for _, msg := range msgs {
 		switch msg.Role {
 		case "user":
-			m.appendBlock("user", msg.Content)
+			m.appendUser(msg.Content, msg.ReasoningEffort)
 		case "assistant":
 			if strings.TrimSpace(msg.Content) != "" {
 				m.appendBlock("assistant", msg.Content)

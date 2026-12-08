@@ -30,6 +30,11 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	// Clients read the effort to preselect from here; until the user picks one
+	// it is the chat model's configured effort.
+	if _, ok := out[types.ReasoningEffortConfigKey]; !ok && s.Agent != nil && s.Agent.ChatReasoningEffort != "" {
+		out[types.ReasoningEffortConfigKey] = s.Agent.ChatReasoningEffort
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

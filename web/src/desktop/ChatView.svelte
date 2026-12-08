@@ -8,6 +8,7 @@
   import { wearableHats } from "../lib/hats";
   import AttachChips from "../lib/AttachChips.svelte";
   import HatPicker from "../lib/HatPicker.svelte";
+  import EffortPicker from "../lib/EffortPicker.svelte";
   import { onCiteHover, onCiteClick, onDocrefClick, onTmpRefClick, onCodeCopy } from "../lib/docview.svelte";
   import { isElevated, type Hat } from "../lib/types";
   import Icon from "./Icon.svelte";
@@ -210,6 +211,7 @@
           {:else}
             <div class="msg user">
               <div class="bubble">{it.content}</div>
+              {#if it.effort}<div class="faint small" title="Reasoning effort this turn ran at">{it.effort} reasoning</div>{/if}
               <div class="msg-actions">
                 <button class="icon-btn" onclick={() => rewindTo(i, true)} disabled={sc.loading}
                   title="Rewind to here: remove this message and everything after it, and put it back in the composer to edit" aria-label="Rewind to before this message">
@@ -305,6 +307,7 @@
           {#if sc.missing}<span class="small" style="color: var(--danger);">Session not found here (deleted or moved) — start a new one or pick another.</span>
           {:else if sc.reconnecting}<span class="warn small">Reconnecting…</span>{/if}
           <span class="spacer"></span>
+          <EffortPicker />
           {#if sc.ctx}
             <button class="ctx" onclick={() => ui.openInspector("session")}
               title="Context: {sc.ctx.tokens.toLocaleString()}{sc.ctx.max ? ' / ' + sc.ctx.max.toLocaleString() : ''} tokens · {sc.ctx.model}">

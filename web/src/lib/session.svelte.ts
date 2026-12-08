@@ -5,10 +5,11 @@ import { api, ApiError } from "./api";
 import { SessionSocket } from "./ws";
 import { SSE, NOTIFY_SESSION_TITLE } from "./types";
 import type { Message, StreamEvent, Notification } from "./types";
-import { session, toast, lastModel, bumpDocs, bumpSessions, bumpInvites, wornHat } from "./stores";
+import { get } from "svelte/store";
+import { session, toast, lastModel, bumpDocs, bumpSessions, bumpInvites, wornHat, reasoningEffort } from "./stores";
 
 export type Item =
-  | { kind: "msg"; role: "user" | "assistant"; content: string }
+  | { kind: "msg"; role: "user" | "assistant"; content: string; effort?: string } // effort: user turns
   | { kind: "thinking"; text: string }
   | { kind: "tool"; name: string; args: string; output: string; ms: number; done: boolean }
   | { kind: "ask"; question: string; options: string[] }
@@ -241,11 +242,12 @@ class SessionController {
   }
 
   private sendText(text: string): void {
-    this.items.push({ kind: "msg", role: "user", content: text });
+    const effort = get(reasoningEffort);
+    this.items.push({ kind: "msg", role: "user", content: text, effort });
     this.optimisticUser++; // skip the server's echo of this prompt
     this.loading = true;
     this.streamingAssistant = null;
-    this.socket?.submit(text);
+    this.socket?.submit(text, effort);
   }
 
   private getAssistant(): Item {
@@ -275,7 +277,7 @@ class SessionController {
         if (this.optimisticUser > 0) {
           this.optimisticUser--;
         } else {
-          this.items.push({ kind: "msg", role: "user", content: ev.text || "" });
+          this.items.push({ kind: "msg", role: "user", content: ev.text || "", effort: ev.reasoning_effort });
           this.loading = true;
           this.streamingAssistant = null;
         }
@@ -393,7 +395,7 @@ class SessionController {
 
 function toItems(m: Message): Item[] {
   if (m.role === "user" || m.role === "assistant") {
-    return m.content ? [{ kind: "msg", role: m.role, content: m.content }] : [];
+    return m.content ? [{ kind: "msg", role: m.role, content: m.content, effort: m.reasoning_effort }] : [];
   }
   if (m.role === "error") {
     return [{ kind: "error", text: m.content }];

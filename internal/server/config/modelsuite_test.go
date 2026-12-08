@@ -199,7 +199,7 @@ func TestResolveModelSuiteVisionOCR(t *testing.T) {
 }
 
 // reasoning_effort, pass_reasoning and pass_signatures resolve per model; the
-// pass_* options default to true.
+// pass_* options default to true. The chat model's effort is also a chat turn's default.
 func TestResolveModelSuiteReasoningOptions(t *testing.T) {
 	no := false
 	c := &Config{
@@ -217,6 +217,9 @@ func TestResolveModelSuiteReasoningOptions(t *testing.T) {
 	}
 	if got := c.ModelOptions["chat-m"]; got != (ModelOptions{ReasoningEffort: "high", PassReasoning: true, PassSignatures: true}) {
 		t.Fatalf("chat-m = %+v", got)
+	}
+	if c.ChatReasoningEffort != "high" {
+		t.Fatalf("chat reasoning effort = %q", c.ChatReasoningEffort)
 	}
 	if got := c.ModelOptions["fb-m"]; got != (ModelOptions{}) {
 		t.Fatalf("fb-m = %+v", got)

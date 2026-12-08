@@ -41,7 +41,8 @@ data_retention_days: 7     # delete session logs + per-user tmp dumps older than
 #                            unreachable after retries (outage, 429/5xx, dropped streams);
 #                            a conversation longer than the fallback's window errors instead
 #   reasoning_effort         sent as `reasoning_effort` ("low", "high", "max", …; what a
-#                            model accepts varies); omit for the model's default
+#                            model accepts varies); omit for the model's default.
+#                            chat: the default until a user picks low/medium/high
 #   pass_reasoning           send the model's earlier reasoning back with the history
 #                            (`reasoning_content`); default true, which DeepSeek V4 needs
 #                            with tools. false for an API that rejects the field.

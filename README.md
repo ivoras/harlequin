@@ -35,7 +35,9 @@ It's perfectly capable of playing nicely with specific requirements such as EU-b
   agent is busy queue up. Sessions are auto-titled, exportable, clearable, and can be
   rewound to any earlier message. Users see the same real-time LLM stream/chat when
   connected with multiple clients. Long conversations are compacted automatically
-  (old, large tool results are stubbed) to keep cost down.
+  (old, large tool results are stubbed) to keep cost down. Users pick the chat
+  model's reasoning effort (low / medium / high) per message; the choice is
+  remembered, and each turn records the effort it ran at.
 - **Layered memory** — personal / shared (org) / project [scopes](docs/SCOPES.md) with structured
   attribute *slots*, automatic conflict detection, and write-time rules that keep
   an attribute from living in two scopes at once. Harlequin data isn't just a big
@@ -178,6 +180,8 @@ waits for live turns) and, for chat, a `fallback_model`. The server logs the act
 suite, providers and fallback model at startup (`models:` lines).
 
 Reasoning models: `reasoning_effort` (e.g. `"high"`) is passed to the model when set.
+For the chat model it is only the default: once a user picks low, medium or high in a
+client, their pick is sent with their chat turns instead (to the fallback model too).
 The model's earlier reasoning is sent back with the conversation (some models, such as
 DeepSeek V4, need it when they use tools); set `pass_reasoning: false` for a model whose
 API rejects it. Likewise the provider data attached to tool calls (Gemini's thought

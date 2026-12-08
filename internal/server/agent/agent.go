@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -106,6 +107,9 @@ type Agent struct {
 	// BackgroundModel serves session titles and document descriptions (memory
 	// extraction stays on the chat model). Empty uses the provider's default model.
 	BackgroundModel string
+	// ChatReasoningEffort is the chat model's configured reasoning_effort: what
+	// a turn runs at (and is recorded as) until the user picks an effort.
+	ChatReasoningEffort string
 	// WebFetchTemperature is the sampling temperature for the content-analysis
 	// call (low, for consistent extraction; separate from the chat Temperature).
 	WebFetchTemperature float64
@@ -194,6 +198,7 @@ type runContext struct {
 	turn        int
 	step        int
 	emit        EmitFunc
+	effort      string   // reasoning effort sent with the turn\'s chat calls; turn resolves it ("" = each model\'s configured one)
 	memWritten  []string // content stored/changed via memory_write or memory_change (auto-extract dedup)
 	// Memory-usefulness instrumentation (no learning yet — just measurement):
 	// memRecalled is every composite id surfaced by memory_search this turn;
@@ -222,7 +227,7 @@ const fallbackSystemPrompt = `You are Harlequin, a helpful AI assistant for an o
 // case the session's messages live in the project database (and project members
 // share the session) while user-scoped tools (skills/MCP/cron) still use the
 // acting user's database.
-func (a *Agent) Run(ctx context.Context, projectID, sessionID, userID int64, username, role, api, iface, userContent string, emit EmitFunc) error {
+func (a *Agent) Run(ctx context.Context, projectID, sessionID, userID int64, username, role, api, iface, userContent, effort string, emit EmitFunc) error {
 	if api == "" {
 		api = types.APIREST
 	}
@@ -233,7 +238,7 @@ func (a *Agent) Run(ctx context.Context, projectID, sessionID, userID int64, use
 	// recorded against this session; see llm.Attribution.
 	attr := llm.Attribution{UserID: userID, ProjectID: projectID, SessionID: sessionID}
 	ctx = llm.WithAttribution(ctx, attr)
-	rc := &runContext{sessionID: sessionID, userID: userID, username: username, canShareMemory: types.IsElevated(role), api: api, iface: iface, projectID: projectID, turn: 1, emit: emit}
+	rc := &runContext{sessionID: sessionID, userID: userID, username: username, canShareMemory: types.IsElevated(role), api: api, iface: iface, projectID: projectID, turn: 1, emit: emit, effort: effort}
 	defer rc.closeForeignDBs() // cross-project handles opened for p<id>.N refs
 
 	var finalText string
@@ -285,17 +290,19 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 		"api":       rc.api,
 		"interface": rc.iface,
 	})
-	a.logEvent(ctx, rc, sessionlog.TypeUserMessage, map[string]any{"content": userContent})
+	rc.effort = resolveEffort(ctx, rc.userDB, rc.effort)
+	effort := cmp.Or(rc.effort, a.ChatReasoningEffort) // what the chat model runs at
+	a.logEvent(ctx, rc, sessionlog.TypeUserMessage, map[string]any{"content": userContent, "reasoning_effort": effort})
 
 	// Persist the user message.
-	if _, err := a.Sessions.AddMessage(ctx, rc.sessDB, sessionID, llm.RoleUser, userContent, nil); err != nil {
+	if _, err := a.Sessions.AddUserMessage(ctx, rc.sessDB, sessionID, userContent, effort); err != nil {
 		return "", err
 	}
 
 	// Echo the prompt as the first event of the turn so a (re)connecting client
 	// renders it from the stream rather than optimistically — the resume buffer is
 	// then a complete, self-contained record of the in-flight turn.
-	emit(types.StreamEvent{Type: types.SSEUserMessage, Text: userContent})
+	emit(types.StreamEvent{Type: types.SSEUserMessage, Text: userContent, ReasoningEffort: effort})
 
 	// Resolve the session's worn hat up front: it governs the system prompt
 	// and which skills are visible (so it must be set before tools are built).
@@ -402,7 +409,7 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 
 		a.logEvent(ctx, rc, sessionlog.TypeLLMRequest, map[string]any{
 			"messages": len(reqMsgs), "tools": len(reqTools), "tool_names": toolNames,
-			"temperature": a.Temperature, "estimated_prompt_tokens": estimatedTokens,
+			"temperature": a.Temperature, "reasoning_effort": cmp.Or(rc.effort, a.ChatReasoningEffort), "estimated_prompt_tokens": estimatedTokens,
 			"final_step": len(reqTools) == 0 && len(toolDefs) > 0,
 		})
 
@@ -411,10 +418,11 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 		callCtx, cancelCall := context.WithCancel(ctx)
 		defer cancelCall()
 		stream, err := a.Provider.Chat(callCtx, llm.ChatRequest{
-			Messages:    reqMsgs,
-			Tools:       reqTools,
-			Temperature: new(a.Temperature),
-			UseFallback: streamRetries > maxStreamRetries,
+			Messages:        reqMsgs,
+			Tools:           reqTools,
+			Temperature:     new(a.Temperature),
+			UseFallback:     streamRetries > maxStreamRetries,
+			ReasoningEffort: rc.effort,
 		})
 		if err != nil {
 			emit(types.StreamEvent{Type: types.SSEError, Error: err.Error()})

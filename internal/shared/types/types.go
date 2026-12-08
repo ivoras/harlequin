@@ -34,7 +34,7 @@ func IsElevated(role string) bool { return role == RoleOwner || role == RoleAdmi
 type User struct {
 	ID        int64     `json:"id"`
 	Email     string    `json:"email"`
-	Role      string    `json:"role"` // "owner" | "admin" | "user"
+	Role      string    `json:"role"`  // "owner" | "admin" | "user"
 	Flags     int64     `json:"flags"` // bitmap of User*Flag
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -105,6 +105,24 @@ type VerifyRequest struct {
 // hide the self-registration UI.
 type RegistrationStatus struct {
 	Enabled bool `json:"enabled"`
+}
+
+// Reasoning effort the user picks for a chat turn, sent to the chat model as
+// reasoning_effort. Until the user picks one, each model uses the
+// reasoning_effort configured for it; the aux model always does.
+const (
+	ReasoningLow    = "low"
+	ReasoningMedium = "medium"
+	ReasoningHigh   = "high"
+)
+
+// ReasoningEffortConfigKey is the per-user config key holding the user's latest
+// pick. GET /config reports the configured default under it when none is saved.
+const ReasoningEffortConfigKey = "chat.reasoning_effort"
+
+// ValidReasoningEffort reports whether s is one of the user-selectable efforts.
+func ValidReasoningEffort(s string) bool {
+	return s == ReasoningLow || s == ReasoningMedium || s == ReasoningHigh
 }
 
 // HeaderInterface is the request header by which a REST client announces which
@@ -492,6 +510,9 @@ type Message struct {
 	// Reasoning is the model's reasoning behind an assistant message: sent
 	// back to the model with the history, never to clients.
 	Reasoning string `json:"-"`
+	// ReasoningEffort is the effort the turn ran at (user messages only; ""
+	// for turns from before it was recorded).
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 }
 
 // ToolCall is an OpenAI-style tool call emitted by the model.
@@ -586,6 +607,9 @@ type WSClientMessage struct {
 	Type string `json:"type"`
 	// Content is the prompt text (WSClientPrompt).
 	Content string `json:"content,omitempty"`
+	// ReasoningEffort is the effort picked for this prompt (WSClientPrompt):
+	// low | medium | high; empty = the user's saved choice.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
 	// HaveSeq is the highest StreamEvent.Seq the client has already processed
 	// (WSClientHello): 0 = cold resume (load committed history + replay the
 	// in-flight turn), >0 = warm reconnect (replay only the tail seq > HaveSeq).
@@ -617,9 +641,11 @@ type StreamEvent struct {
 	// prompt processing. Empty means the main turn.
 	Source string `json:"source,omitempty"`
 	// Context reporting (SSEDone): prompt/context size and model limit for the turn.
-	Model         string `json:"model,omitempty"`
-	ContextTokens int    `json:"context_tokens,omitempty"`
-	ContextMax    int    `json:"context_max,omitempty"`
+	Model string `json:"model,omitempty"`
+	// ReasoningEffort the turn runs at (SSEUserMessage).
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	ContextTokens   int    `json:"context_tokens,omitempty"`
+	ContextMax      int    `json:"context_max,omitempty"`
 	// Timing (SSEDone), populated only when the server's timing report is enabled.
 	// Present indicates timing is available for this turn.
 	Timing *TurnTiming `json:"timing,omitempty"`

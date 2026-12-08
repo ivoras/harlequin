@@ -106,7 +106,7 @@ func TestRepeatedToolCallStopsTurn(t *testing.T) {
 		sessID = s.ID
 		return err
 	})
-	err = a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "question?", func(types.StreamEvent) {})
+	err = a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", "question?", "", func(types.StreamEvent) {})
 	if err == nil || !strings.Contains(err.Error(), "kept repeating the same noop call") {
 		t.Fatalf("err = %v", err)
 	}

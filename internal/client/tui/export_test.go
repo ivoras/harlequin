@@ -10,13 +10,13 @@ import (
 
 func TestFormatExportBlock_roles(t *testing.T) {
 	t.Parallel()
-	if got := formatExportBlock(roleBlock{"user", "hello"}); !strings.Contains(got, "## You") || !strings.Contains(got, "hello") {
+	if got := formatExportBlock(roleBlock{role: "user", text: "hello"}); !strings.Contains(got, "## You") || !strings.Contains(got, "hello") {
 		t.Fatalf("user: %q", got)
 	}
-	if got := formatExportBlock(roleBlock{"thinking", "reasoning\nstep"}); !strings.Contains(got, "### Thinking") || !strings.Contains(got, "> reasoning") {
+	if got := formatExportBlock(roleBlock{role: "thinking", text: "reasoning\nstep"}); !strings.Contains(got, "### Thinking") || !strings.Contains(got, "> reasoning") {
 		t.Fatalf("thinking: %q", got)
 	}
-	if got := formatExportBlock(roleBlock{"tool", "⚙ memory_search(q)\n  ↳ hits"}); !strings.Contains(got, "## Tool") || !strings.Contains(got, "memory_search") {
+	if got := formatExportBlock(roleBlock{role: "tool", text: "⚙ memory_search(q)\n  ↳ hits"}); !strings.Contains(got, "## Tool") || !strings.Contains(got, "memory_search") {
 		t.Fatalf("tool: %q", got)
 	}
 }

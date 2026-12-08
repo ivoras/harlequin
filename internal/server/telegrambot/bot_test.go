@@ -22,7 +22,7 @@ import (
 // echoAgent answers every prompt with "echo: <prompt>" as <email>.
 type echoAgent struct{}
 
-func (echoAgent) Run(_ context.Context, _, _, _ int64, username, _, _, iface, content string, emit func(types.StreamEvent)) error {
+func (echoAgent) Run(_ context.Context, _, _, _ int64, username, _, _, iface, content, _ string, emit func(types.StreamEvent)) error {
 	emit(types.StreamEvent{Type: types.SSEUserMessage, Text: content})
 	emit(types.StreamEvent{Type: types.SSEToken, Text: "echo: " + content + " (" + username + ", " + iface + ")"})
 	emit(types.StreamEvent{Type: types.SSEDone})

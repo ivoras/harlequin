@@ -204,7 +204,7 @@ func (b *Bot) turn(ctx context.Context, chatID int64, c *chat, j job) {
 	c.mu.Lock()
 	c.sub, c.stopped = sub, false
 	c.mu.Unlock()
-	sub.Submit(j.text)
+	sub.Submit(j.text, "") // the user's saved effort
 
 	id := strconv.FormatInt(chatID, 10)
 	text, done := collect(sub.Events(), synced.Running, func() { _ = b.TG.SendTyping(ctx, id) })

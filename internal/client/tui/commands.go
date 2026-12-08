@@ -20,6 +20,7 @@ const helpText = `Commands:
   /new                  start a new session
   /clear                clear this session's messages (fresh context; keeps session, title, hat)
   /queue [del <n>|clear] messages typed while busy are queued; list/remove them
+  /effort [low|medium|high]  show / set how hard the model thinks on your prompts (remembered)
   /skills               list available skills
   /skill create <name> <description>   create a new skill (scope: --personal|--shared|--project)
   /skill edit <name> [file]            edit a skill file in the built-in editor
@@ -191,6 +192,8 @@ func (m *Model) handleSlash(line string) tea.Cmd {
 		}
 	case "/hat":
 		return m.handleHatSub(args)
+	case "/effort":
+		return m.handleEffort(args)
 	case "/mcp":
 		return m.handleMCPSub(args, line)
 	case "/cron":

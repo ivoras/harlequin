@@ -102,7 +102,12 @@ export interface Message {
   tool_call_id?: string;
   name?: string;
   created_at: string;
+  reasoning_effort?: string; // user messages: the effort the turn ran at
 }
+
+// Per-user config key holding the reasoning-effort pick (GET /config reports the
+// server's default under it until the user picks one).
+export const REASONING_EFFORT_KEY = "chat.reasoning_effort";
 
 // --- streaming (WebSocket) ---
 // Server→client event types (StreamEvent.type).
@@ -154,6 +159,7 @@ export interface StreamEvent {
   error?: string;
   options?: string[];
   model?: string;
+  reasoning_effort?: string; // user_message: the effort the turn runs at
   context_tokens?: number;
   context_max?: number;
   timing?: TurnTiming;

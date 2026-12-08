@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// Per-model options shape the request: reasoning_effort is sent when set (not
-// with DisableThinking), and earlier reasoning and tool-call signatures
+// Per-model options shape the request: reasoning_effort is sent when set (a
+// request's own effort replaces it; neither is sent with DisableThinking), and earlier reasoning and tool-call signatures
 // (extra_content) go back unless dropped. A streamed signature is kept on the
 // returned tool call.
 func TestModelOptionsInRequest(t *testing.T) {
@@ -45,7 +45,10 @@ func TestModelOptionsInRequest(t *testing.T) {
 	if e, r, x := send(ChatRequest{Model: "keep", Messages: msgs}); e != "high" || r != "why" || x == nil {
 		t.Fatalf("keep: effort=%v reasoning=%v extra=%v", e, r, x)
 	}
-	if e, _, _ := send(ChatRequest{Model: "keep", Messages: msgs, DisableThinking: true}); e != nil {
+	if e, _, _ := send(ChatRequest{Model: "keep", Messages: msgs, ReasoningEffort: "low"}); e != "low" {
+		t.Fatalf("request effort did not replace the configured one: %v", e)
+	}
+	if e, _, _ := send(ChatRequest{Model: "keep", Messages: msgs, ReasoningEffort: "low", DisableThinking: true}); e != nil {
 		t.Fatalf("DisableThinking still sent effort %v", e)
 	}
 	if e, r, x := send(ChatRequest{Model: "drop", Messages: msgs}); e != nil || r != nil || x != nil {

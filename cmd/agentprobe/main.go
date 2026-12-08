@@ -73,7 +73,7 @@ func main() {
 		fatal(err)
 	}
 	defer sess.Close()
-	if err := sess.Submit(msg); err != nil {
+	if err := sess.Submit(msg, ""); err != nil {
 		fatal(err)
 	}
 

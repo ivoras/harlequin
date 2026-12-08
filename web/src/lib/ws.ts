@@ -33,7 +33,7 @@ export class SessionSocket {
   private lastSeq = 0;
   private closedByUser = false;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-  private pending: string[] = []; // prompts submitted before the socket was open
+  private pending: { content: string; reasoning_effort: string }[] = []; // prompts submitted before the socket was open
 
   // projectID (optional) attaches to a shared project session instead of a
   // personal one.
@@ -64,7 +64,7 @@ export class SessionSocket {
       this.onStatus?.("open");
       ws.send(JSON.stringify({ type: WS.Hello, have_seq: haveSeq }));
       // Flush prompts queued while (re)connecting.
-      for (const c of this.pending) ws.send(JSON.stringify({ type: WS.Prompt, content: c }));
+      for (const p of this.pending) ws.send(JSON.stringify({ type: WS.Prompt, ...p }));
       this.pending = [];
     };
     ws.onmessage = (e) => {
@@ -94,11 +94,13 @@ export class SessionSocket {
     };
   }
 
-  submit(content: string): void {
+  // submit sends a prompt with the reasoning effort picked for it ("" = the
+  // user's saved choice, applied by the server).
+  submit(content: string, reasoning_effort: string): void {
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ type: WS.Prompt, content }));
+      this.ws.send(JSON.stringify({ type: WS.Prompt, content, reasoning_effort }));
     } else {
-      this.pending.push(content);
+      this.pending.push({ content, reasoning_effort });
     }
   }
 

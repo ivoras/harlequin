@@ -47,6 +47,10 @@ func (m *Model) renderHeaderLine() string {
 			left += m.styles.Accent.Background(bg).Render(label)
 		}
 	}
+	// Reasoning effort sent with prompts (/effort to change).
+	if m.effort != "" && m.width*3/4-lipgloss.Width(left) > 14 {
+		left += m.styles.ContextMuted.Background(bg).Render(" reasoning: " + m.effort + " ")
+	}
 	leftW := lipgloss.Width(left)
 	zoneW := max(m.width-leftW, 1)
 	// The meter is right-aligned; truncate (rather than clamp the gap) so the line

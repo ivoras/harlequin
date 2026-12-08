@@ -54,7 +54,8 @@ func TestReuseAndCleanupEmpty(t *testing.T) {
 	}
 }
 
-// An assistant message's reasoning is stored and read back with the history.
+// An assistant message's reasoning and a user message's effort are stored and
+// read back with the history.
 func TestAssistantReasoningRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	d, err := db.Open(filepath.Join(t.TempDir(), "user.db"), db.User, 4)
@@ -64,12 +65,12 @@ func TestAssistantReasoningRoundTrip(t *testing.T) {
 	defer d.Close()
 	s := NewStore()
 	c, _ := s.Create(ctx, d, 1, "", "", "", "")
-	s.AddMessage(ctx, d, c.ID, "user", "hi", nil)
+	s.AddUserMessage(ctx, d, c.ID, "hi", "high")
 	if _, err := s.AddAssistantMessage(ctx, d, c.ID, "hello", "the user greets me", nil); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := s.Messages(ctx, d, c.ID)
-	if err != nil || len(ms) != 2 || ms[0].Reasoning != "" || ms[1].Reasoning != "the user greets me" || ms[1].Content != "hello" {
+	if err != nil || len(ms) != 2 || ms[0].Reasoning != "" || ms[0].ReasoningEffort != "high" || ms[1].Reasoning != "the user greets me" || ms[1].Content != "hello" {
 		t.Fatalf("messages = %+v, %v", ms, err)
 	}
 }

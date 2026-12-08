@@ -3,6 +3,7 @@
   import { session, user, toast, activeProject } from "../lib/stores";
   import { sc } from "../lib/session.svelte";
   import HatPicker from "../lib/HatPicker.svelte";
+  import EffortPicker from "../lib/EffortPicker.svelte";
   import { renderMarkdown } from "../lib/markdown";
   import { availableCommands } from "../lib/slash";
   import { Composer } from "../lib/composer.svelte";
@@ -99,6 +100,7 @@
               {/if}
             {:else}
               <div class="bubble">{it.content}</div>
+              {#if it.effort}<div class="muted small" title="Reasoning effort this turn ran at">{it.effort} reasoning</div>{/if}
               <button class="msgcopy" title="Rewind: remove this message and everything after it, and edit it again" aria-label="Rewind to before this message"
                 disabled={sc.loading} onclick={() => rewindTo(i, true)}>↶ Rewind</button>
             {/if}
@@ -188,6 +190,7 @@
     <div class="container"><AttachChips {c} /></div>
     <div class="container row" style="align-items:flex-end; gap:8px;">
       <button onclick={attach} disabled={sc.missing} title="Attach documents" aria-label="Attach documents">📎</button>
+      <EffortPicker />
       <textarea rows="1" placeholder={sc.loading ? "Message (will queue)…" : "Message or /command…"} bind:value={c.input} bind:this={c.el} onkeydown={c.onKey} oninput={c.onInput} disabled={sc.missing}></textarea>
       {#if sc.loading}
         <button class="danger" onclick={() => sc.stop()} title="Stop">■</button>

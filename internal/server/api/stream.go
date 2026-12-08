@@ -136,7 +136,7 @@ func (s *Server) serveSessionWS(w http.ResponseWriter, r *http.Request, user *ty
 			switch m.Type {
 			case types.WSClientPrompt:
 				if strings.TrimSpace(m.Content) != "" {
-					sub.Submit(m.Content)
+					sub.Submit(m.Content, m.ReasoningEffort) // an invalid effort falls back to the saved choice (agent.resolveEffort)
 				}
 			case types.WSClientInterrupt:
 				sub.Interrupt()

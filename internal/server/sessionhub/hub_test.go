@@ -18,8 +18,8 @@ type fakeAgent struct {
 
 func (f *fakeAgent) LastMessageID(context.Context, int64, int64, int64) (int64, error) { return 0, nil }
 
-func (f *fakeAgent) Run(_ context.Context, _, _, _ int64, _, _, _, _, content string, emit func(types.StreamEvent)) error {
-	emit(types.StreamEvent{Type: types.SSEUserMessage, Text: content})
+func (f *fakeAgent) Run(_ context.Context, _, _, _ int64, _, _, _, _, content, effort string, emit func(types.StreamEvent)) error {
+	emit(types.StreamEvent{Type: types.SSEUserMessage, Text: content, ReasoningEffort: effort})
 	emit(types.StreamEvent{Type: types.SSEToken, Text: "a"})
 	emit(types.StreamEvent{Type: types.SSEToken, Text: "b"})
 	f.emitted <- struct{}{}
@@ -42,7 +42,7 @@ func TestResumeReplaysInflightTurn(t *testing.T) {
 	a := hub.Attach(user, 0, sess)
 	defer a.Close()
 	a.Resume(0)
-	a.Submit("hello")
+	a.Submit("hello", types.ReasoningHigh)
 
 	// Wait until the turn is mid-flight (user echo + two tokens buffered).
 	select {
@@ -61,8 +61,8 @@ func TestResumeReplaysInflightTurn(t *testing.T) {
 	if len(replay) != 3 {
 		t.Fatalf("cold replay = %d events, want 3", len(replay))
 	}
-	if replay[0].Type != types.SSEUserMessage || replay[0].Seq != 1 {
-		t.Fatalf("first replayed event = %+v, want user_message seq 1", replay[0])
+	if replay[0].Type != types.SSEUserMessage || replay[0].Seq != 1 || replay[0].ReasoningEffort != types.ReasoningHigh {
+		t.Fatalf("first replayed event = %+v, want user_message seq 1 at the submitted effort", replay[0])
 	}
 
 	// Warm reconnect: only the tail beyond have_seq replays.
@@ -111,7 +111,7 @@ func TestCloseProjectDisconnectsAndExits(t *testing.T) {
 	other := hub.Attach(user, 6, sess) // a different project must be untouched
 	defer other.Close()
 	other.Resume(0)
-	proj.Submit("hello")
+	proj.Submit("hello", "")
 	select {
 	case <-fake.emitted:
 	case <-time.After(2 * time.Second):
@@ -150,7 +150,7 @@ func TestCloseProjectDisconnectsAndExits(t *testing.T) {
 type failAgent struct{}
 
 func (failAgent) LastMessageID(context.Context, int64, int64, int64) (int64, error) { return 0, nil }
-func (failAgent) Run(_ context.Context, _, _, _ int64, _, _, _, _, content string, emit func(types.StreamEvent)) error {
+func (failAgent) Run(_ context.Context, _, _, _ int64, _, _, _, _, content, _ string, emit func(types.StreamEvent)) error {
 	emit(types.StreamEvent{Type: types.SSEUserMessage, Text: content})
 	emit(types.StreamEvent{Type: types.SSEThinking, Thinking: "hmm"})
 	emit(types.StreamEvent{Type: types.SSEError, Error: "boom"})
@@ -169,7 +169,7 @@ func TestResumeAfterFailedTurnDeliversError(t *testing.T) {
 	a := hub.Attach(user, 0, sess)
 	defer a.Close()
 	a.Resume(0)
-	a.Submit("go")
+	a.Submit("go", "")
 	deadline := time.After(2 * time.Second)
 	for {
 		synced, _ := hub.Attach(user, 0, sess).Resume(0)
@@ -216,7 +216,7 @@ type whoAgent struct {
 
 func (w *whoAgent) LastMessageID(context.Context, int64, int64, int64) (int64, error) { return 0, nil }
 
-func (w *whoAgent) Run(ctx context.Context, _, _, userID int64, _, _, _, _, _ string, emit func(types.StreamEvent)) error {
+func (w *whoAgent) Run(ctx context.Context, _, _, userID int64, _, _, _, _, _, _ string, emit func(types.StreamEvent)) error {
 	w.ran <- userID
 	select {
 	case <-w.release:
@@ -244,19 +244,19 @@ func TestProjectTurnsRunAsSenderAndDropUser(t *testing.T) {
 	defer b.Close()
 	b.Resume(0)
 
-	b.Submit("from bob")
+	b.Submit("from bob", "")
 	if got := <-w.ran; got != bob.ID {
 		t.Fatalf("bob's prompt ran as user %d", got)
 	}
-	b.Submit("bob again, queued") // queued behind the running turn
-	hub.DropUser(5, bob.ID)       // interrupts bob's turn, drops his queued prompt
+	b.Submit("bob again, queued", "") // queued behind the running turn
+	hub.DropUser(5, bob.ID)           // interrupts bob's turn, drops his queued prompt
 
 	if _, open := <-b.Events(); open {
 		// drain until closed
 		for range b.Events() {
 		}
 	}
-	a.Submit("from alice")
+	a.Submit("from alice", "")
 	select {
 	case got := <-w.ran:
 		if got != alice.ID {
@@ -288,7 +288,7 @@ func TestBusyWhileTurnRuns(t *testing.T) {
 	a := hub.Attach(user, 0, sess)
 	defer a.Close()
 	a.Resume(0)
-	a.Submit("go")
+	a.Submit("go", "")
 	<-w.ran
 	if !hub.Busy(0, user.ID, sess.ID) {
 		t.Fatal("running turn should be busy")
@@ -318,7 +318,7 @@ func TestStatsCountsConnectedSessions(t *testing.T) {
 	b.Resume(0)
 	p := hub.Attach(alice, 0, &types.Session{ID: 9}) // alice's personal session
 	p.Resume(0)
-	a1.Submit("go")
+	a1.Submit("go", "")
 	<-w.ran
 	if st := hub.Stats(0); st != (LiveStats{Sessions: 2, Connections: 4, Running: 1}) {
 		t.Fatalf("server-wide %+v", st)

@@ -917,9 +917,10 @@ func (s *Session) readLoop(ctx context.Context) {
 // Events is the stream of server events; it is closed when the socket ends.
 func (s *Session) Events() <-chan types.StreamEvent { return s.events }
 
-// Submit sends a prompt to the live session (queued server-side if a turn runs).
-func (s *Session) Submit(content string) error {
-	return s.write(types.WSClientMessage{Type: types.WSClientPrompt, Content: content})
+// Submit sends a prompt to the live session (queued server-side if a turn runs)
+// with the reasoning effort picked for it ("" = the user's saved choice).
+func (s *Session) Submit(content, effort string) error {
+	return s.write(types.WSClientMessage{Type: types.WSClientPrompt, Content: content, ReasoningEffort: effort})
 }
 
 // Interrupt cancels the in-flight turn without ending the session.
