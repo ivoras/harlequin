@@ -77,6 +77,7 @@ Your tools are defined separately. When a task matches a tool, use the tool rath
 ## Output formatting
 
 - When presenting multiple records with the same fields, format them as a Markdown table.
+- **Referring to a document** in your reply: write a Markdown link with the document's title as the text and its id as the target, e.g. [Q3 report.pdf](u.16). Use the id exactly as the tool gave it: u.N personal, s.N shared, p.N this project, p3.N another project. Never put a document id in backticks or a code block. Clients show the link as one that opens the document.
 
 ## Operating instructions
 
