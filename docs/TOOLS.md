@@ -689,7 +689,11 @@ with `format: "html"`; `\newpage`; `landscape`; `scope`), same sanitising
 are removed and reported; only inline `data:` images survive). The page is
 converted by headless LibreOffice (`soffice --convert-to docx`) inside a
 bubblewrap sandbox (no network, empty environment, scratch directory only, file
-size/CPU limits, one conversion at a time), then the page size is set to A4.
+size/CPU limits, one conversion at a time), then the page size is set to A4 and
+a bordered `<div>` (which LibreOffice imports as a border around every run,
+repeating the box and its padding on each line) is turned into a paragraph
+border, so its paragraphs share one box. Nothing is clipped: LibreOffice ignores
+`height`/`overflow`/`position`, and Word paginates the text itself.
 Output uses Word's own styles (Heading 1–3, lists, tables), not a house
 stylesheet, so the user can restyle it. Saved like `save_doc`, with the Markdown
 as its searchable text. Its source is kept, so the result can be changed later

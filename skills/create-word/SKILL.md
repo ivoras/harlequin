@@ -71,7 +71,15 @@ Give it in exactly one way:
 Use `"format": "html"` only for colours, alignment or spacing Markdown cannot
 express. Put simple CSS in one `<style>` element (colours, font sizes,
 `text-align`, margins, table borders); LibreOffice reads basic CSS, not
-columns or flexbox. `<div class="pagebreak"></div>` starts a new page. Scripts,
+columns or flexbox. Backgrounds must be plain colours: gradients are dropped,
+so light text on a gradient ends up unreadable on white.
+
+Word lays out the pages itself: long text flows onto as many pages as it needs,
+and `height`, `min-height`, `overflow` and `position` are ignored, so a design
+cannot be sized to fill exactly one page. `<div class="pagebreak"></div>` starts
+a new page (e.g. after a cover, or between one person's page and the next). A
+border and background on a `<div>` become one box around the paragraphs inside
+it. Scripts,
 forms and everything loaded from elsewhere are removed, and the tool reports
 how many items it removed. Do not write `<html>`, `<head>` or `<body>`.
 

@@ -59,6 +59,18 @@ func TestDOCX(t *testing.T) {
 			t.Errorf("landscape=%v but A4 landscape pgSz=%v", land, got)
 		}
 	}
+
+	// A bordered container is one box around its paragraphs, not a box around
+	// every line (which multiplied the page count of long text).
+	box, _, _, _ := Page("T", `<style>.w{border:3px solid gold;background:#123;padding:30px}</style><div class="w"><h2>H</h2><p>Jedan</p><p>Dva</p></div><p>Van</p>`, true)
+	data, err := r.DOCX(context.Background(), box, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := docxXML(t, data)
+	if n := strings.Count(x, "<w:pBdr>"); n != 3 || strings.Contains(x, "<w:bdr") || !strings.Contains(x, `<w:pBdr><w:top w:val="single"`) {
+		t.Errorf("%d paragraph borders, run borders left: %v", n, strings.Contains(x, "<w:bdr"))
+	}
 }
 
 func TestPageRejectsEmpty(t *testing.T) {

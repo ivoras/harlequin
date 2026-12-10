@@ -140,11 +140,44 @@ func (r *Renderer) DOCX(ctx context.Context, page string, landscape bool) ([]byt
 
 var (
 	pgSzRE = regexp.MustCompile(`<w:pgSz[^>]*/>`)
+	// shortcut: a paragraph is matched up to the first </w:p>, which is wrong for
+	// paragraphs nested in text boxes; LibreOffice's HTML import makes none.
+	paraRE   = regexp.MustCompile(`(?s)<w:p\b[^>]*>.*?</w:p>`)
+	markRE   = regexp.MustCompile(`(?s)<w:pPr>.*?<w:rPr>(.*?)</w:rPr>`)
+	bdrRE    = regexp.MustCompile(`<w:bdr\b[^>]*/>`)
+	shdRE    = regexp.MustCompile(`<w:shd\b[^>]*/>`)
+	pBdrAtRE = regexp.MustCompile(`<w:(?:tabs|suppressAutoHyphens|bidi|spacing|ind|jc|rPr)\b`)
 )
 
+// boxBorders fixes how LibreOffice imports a block container (a <div>) with a
+// border: as a border around every run, which repeats the box (and its padding,
+// as border spacing) on each line and can multiply the page count. The border
+// on the paragraph mark is the container's, so it becomes a paragraph border
+// (consecutive identical ones merge into one box) with the container's shading,
+// and the runs lose theirs.
+func boxBorders(xml []byte) []byte {
+	return paraRE.ReplaceAllFunc(xml, func(p []byte) []byte {
+		m := markRE.FindSubmatchIndex(p)
+		if m == nil {
+			return p
+		}
+		mark := p[m[2]:m[3]]
+		bdr := bdrRE.Find(mark)
+		if bdr == nil {
+			return p
+		}
+		attrs := string(bdr[len("<w:bdr") : len(bdr)-2])
+		box := "<w:pBdr><w:top" + attrs + "/><w:left" + attrs + "/><w:bottom" + attrs + "/><w:right" + attrs + "/></w:pBdr>" + string(shdRE.Find(mark))
+		p = bytes.ReplaceAll(p, bdr, nil)
+		at := pBdrAtRE.FindIndex(p[m[0]:]) // pBdr and shd come before these in <w:pPr>
+		return append(p[:m[0]+at[0]:m[0]+at[0]], append([]byte(box), p[m[0]+at[0]:]...)...)
+	})
+}
+
 // setPage rewrites the page size (LibreOffice picks Letter) to A4, portrait or
-// landscape. The XML is touched only on the one element, so a conversion that
-// changes its output simply leaves the page size as it was.
+// landscape, and fixes container borders (boxBorders). The XML is touched only
+// on those elements, so a conversion that changes its output simply leaves the
+// page as it was.
 func setPage(docx []byte, landscape bool) ([]byte, error) {
 	zr, err := zip.NewReader(bytes.NewReader(docx), int64(len(docx)))
 	if err != nil {
@@ -167,7 +200,7 @@ func setPage(docx []byte, landscape bool) ([]byte, error) {
 			return nil, err
 		}
 		if f.Name == "word/document.xml" {
-			b = pgSzRE.ReplaceAll(b, []byte(sz))
+			b = boxBorders(pgSzRE.ReplaceAll(b, []byte(sz)))
 		}
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: f.Name, Method: zip.Deflate})
 		if err != nil {
