@@ -11,6 +11,7 @@ import (
 
 	"github.com/ivoras/harlequin/internal/server/documents"
 	"github.com/ivoras/harlequin/internal/server/mdpdf"
+	"github.com/ivoras/harlequin/internal/server/pdfextract"
 	"github.com/ivoras/harlequin/internal/server/storage"
 )
 
@@ -89,6 +90,22 @@ func TestCreatePDFTool(t *testing.T) {
 	// Markdown that merely mentions HTML stays Markdown.
 	if out, _ := create(ctx, rc, map[string]any{"title": "md", "content": "Tekst o <html> oznakama"}); !strings.Contains(out, "1 page(s)") || strings.Contains(out, "removed") {
 		t.Errorf("markdown: %q", out)
+	}
+
+	// Long HTML flows onto further pages; HTML whose CSS clips it to one box is
+	// refused instead of printing the first page as a success.
+	if a.PDFPages, err = pdfextract.New(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.PDFPages.Close()
+	long := strings.Repeat("<p>"+strings.Repeat("Prihod i rashod za listopad. ", 30)+"</p>", 40)
+	flow := `<style>.w{background:#102;color:#fff;letter-spacing:3px;columns:2}</style><div class="w">` + long + `</div>`
+	if out, _ := create(ctx, rc, map[string]any{"title": "flow", "content": flow, "format": "html"}); !strings.Contains(out, "Created PDF") || strings.Contains(out, " 1 page(s)") {
+		t.Errorf("flowing HTML: %q", out)
+	}
+	clipped := `<style>.p{height:297mm;overflow:hidden}</style><div class="p">` + long + `</div>`
+	if out, _ := create(ctx, rc, map[string]any{"title": "clipped", "content": clipped, "format": "html"}); !strings.HasPrefix(out, "error:") {
+		t.Errorf("clipped HTML: %q", out)
 	}
 
 	for args, want := range map[*map[string]any]string{

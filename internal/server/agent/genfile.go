@@ -94,6 +94,15 @@ func (a *Agent) generate(ctx context.Context, title string, s genSource, render 
 			if n := mdpdf.Pages(out.data); n > 0 {
 				out.detail = fmt.Sprintf(": %d page(s)", n)
 			}
+			// Chrome prints what fits and drops the rest without a word, so a page
+			// clipped by its own CSS would otherwise pass as a short success.
+			if a.PDFPages != nil {
+				if printed, _, err := a.PDFPages.Text(out.data); err == nil {
+					if lost := mdpdf.Missing(page, printed); lost > 0.05 {
+						return out, fmt.Errorf("about %.0f%% of the text was cut off and is not in the PDF: the HTML confines it to a box that cannot grow (a fixed height or max-height in mm/px/vh/%% with overflow:hidden, or position:absolute/fixed). Let content flow: remove those, and put <div class=\"pagebreak\"></div> where a new page should start", lost*100)
+					}
+				}
+			}
 		}
 		if st.ImagesDropped > 0 {
 			out.notes += fmt.Sprintf(" Note: %d image(s) were left out (only inline data: images can be printed); tell the user.", st.ImagesDropped)

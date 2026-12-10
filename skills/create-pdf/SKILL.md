@@ -92,6 +92,21 @@ columns, a letter layout, exact spacing). Then write HTML and pass
 - Put all CSS in one `<style>` element at the top. Use simple CSS: colours,
   font sizes, margins, `text-align`, `columns`, table borders.
 - `<div class="pagebreak"></div>` starts a new page.
+- **Long documents flow onto as many pages as they need** — the same as in
+  Markdown. Never give a container a fixed `height`/`max-height` (in `mm`, `px`,
+  `vh` or `%`) together with `overflow: hidden`, and never use
+  `position: absolute` or `fixed` for text: content that does not fit is cut off,
+  and the tool then refuses the PDF with an error.
+- The printable area of a page is **174 × 255 mm** (A4 portrait) or
+  **261 × 168 mm** (landscape); the margins around it are fixed. A box larger
+  than that does not fit on one page.
+- **A separately designed page per page** (e.g. a cover page, or one framed card
+  per person): one `<div>` per page with its own styling, separated by
+  `<div class="pagebreak"></div>`. Let the content decide the height, or fill
+  the page with `box-sizing: border-box; min-height: 250mm` (`160mm` in
+  landscape) — without `border-box` the padding and border are added to the
+  height and every page spills onto an extra one. Add `break-inside: avoid` to
+  keep a small box whole on one page.
 - Scripts, forms, and anything loaded from elsewhere (images, fonts,
   stylesheets by URL) are removed. The tool tells you how many items it removed.
 - Do not write `<html>`, `<head>` or `<body>`; the page, its size (A4) and the

@@ -633,7 +633,11 @@ sandbox file, or a saved document such as `u.12`), in one of two formats:
 - **HTML** (`format: "html"`, or recognised from a `.html` source or a leading
   `<!DOCTYPE`/`<html`): for layouts Markdown cannot express. The document's own
   `<style>` rules are kept (after the house stylesheet); `<div class="pagebreak">`
-  starts a new page.
+  starts a new page. Chrome silently drops content its CSS clips (a fixed height
+  with `overflow: hidden`, absolute positioning), so the printed PDF's text is
+  checked against the page's (letters and digits, as a multiset, so columns and
+  letter-spacing don't count); with more than 5% missing the tool returns an
+  error instead of a short PDF.
 
 Pages are A4 with page numbers; `landscape: true` turns them for wide tables. `save_to` (a sandbox path) writes a temporary file instead of a document (downloadable, see "Downloading sandbox files"), e.g. for chaining into `edit_pdf`.
 Images are printed only when inline (`data:`); others are replaced by their alt

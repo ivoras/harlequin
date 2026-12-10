@@ -27,6 +27,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	htmltomarkdown "github.com/JohannesKaufmann/html-to-markdown/v2"
 	"github.com/yuin/goldmark"
@@ -398,6 +399,62 @@ func (r *Renderer) PDF(ctx context.Context, page string) ([]byte, error) {
 		return nil, fmt.Errorf("Chrome produced no PDF (%v): %s", runErr, tail(log, 600))
 	}
 	return pdf, nil
+}
+
+// Missing is the share (0–1) of the letters and digits in page's body that
+// printed (the text extracted from its PDF) lacks. They are counted as a
+// multiset, not words: the layout may reorder text (columns) and letter-spacing
+// makes the extractor split words, neither of which loses anything; content that
+// a fixed height with overflow:hidden (or similar) cut off is lost.
+func Missing(page, printed string) float64 {
+	doc, err := xhtml.Parse(strings.NewReader(page))
+	if err != nil {
+		return 0
+	}
+	var b strings.Builder
+	var walk func(n *xhtml.Node)
+	walk = func(n *xhtml.Node) {
+		if n.Type == xhtml.ElementNode && (n.Data == "head" || n.Data == "style") {
+			return
+		}
+		if n.Type == xhtml.TextNode {
+			b.WriteString(n.Data)
+			b.WriteByte(' ')
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(doc)
+	want := letters(b.String())
+	if len(want) == 0 {
+		return 0
+	}
+	have := map[rune]int{}
+	for _, r := range letters(printed) {
+		have[r]++
+	}
+	lost := 0
+	for _, r := range want {
+		if have[r] > 0 {
+			have[r]--
+		} else {
+			lost++
+		}
+	}
+	return float64(lost) / float64(len(want))
+}
+
+// letters keeps the lower-cased letters and digits of s (CSS may upper-case the
+// printed text; punctuation and symbols extract unreliably).
+func letters(s string) []rune {
+	var out []rune
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 var pageObjRE = regexp.MustCompile(`/Type\s*/Page\b`)
