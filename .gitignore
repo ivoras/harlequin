@@ -19,6 +19,7 @@ session_*.md
 
 /harlequin
 /harlequin-server
+server.log
 
 __pycache__/
 
