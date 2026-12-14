@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"sync/atomic"
 	"time"
 )
@@ -49,6 +50,7 @@ type RoutingProvider struct {
 	contextWindows  map[string]int
 	recordUsage     UsageRecorder
 
+	systemSuffix  string       // server.org_system_prompt
 	fallbackModel string       // routing.fallback_model; "" = none
 	downUntil     atomic.Int64 // unix nanos until which the primary is considered down
 }
@@ -56,6 +58,26 @@ type RoutingProvider struct {
 // SetFallbackModel sets the model used, on the default provider, when every
 // provider has failed.
 func (r *RoutingProvider) SetFallbackModel(m string) { r.fallbackModel = m }
+
+// SetSystemSuffix sets text appended to the system message of every request
+// (server.org_system_prompt); "" = none.
+func (r *RoutingProvider) SetSystemSuffix(s string) { r.systemSuffix = strings.TrimSpace(s) }
+
+// withSystemSuffix returns msgs with the suffix appended to the first system
+// message (or a new one in front when there is none). Never mutates msgs.
+func (r *RoutingProvider) withSystemSuffix(msgs []Message) []Message {
+	if r.systemSuffix == "" {
+		return msgs
+	}
+	out := append([]Message(nil), msgs...)
+	for i := range out {
+		if out[i].Role == RoleSystem {
+			out[i].Content += "\n\n" + r.systemSuffix
+			return out
+		}
+	}
+	return append([]Message{{Role: RoleSystem, Content: r.systemSuffix}}, out...)
+}
 
 // HasFallback reports whether a fallback model is configured.
 func (r *RoutingProvider) HasFallback() bool { return r.fallbackModel != "" }
@@ -140,6 +162,7 @@ func (r *RoutingProvider) Chat(ctx context.Context, req ChatRequest) (<-chan Chu
 	if len(names) == 0 {
 		return nil, fmt.Errorf("no providers configured")
 	}
+	req.Messages = r.withSystemSuffix(req.Messages)
 
 	var lastErr error
 	skipPrimary := req.UseFallback || (r.fallbackModel != "" && time.Now().UnixNano() < r.downUntil.Load())

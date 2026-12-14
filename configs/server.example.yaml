@@ -11,6 +11,8 @@ server:
   # unchanged. Default 0.
   # org_llm_markup_percent: 0
   # org_description: "Short description of the organisation (any language)."   # context for vision OCR
+  # Text appended to the system prompt of every LLM call (house rules, terminology, tone).
+  # org_system_prompt: "Always write in standard Croatian. Amounts use 1.234,56 format."
   # Optionally serve the static browser UI at / (same origin as /api/v1, no CORS).
   # Web UI. Left empty, the server serves the UI embedded in the binary at
   # build time (`make build` embeds a fresh web build; a fully self-contained

@@ -439,6 +439,8 @@ brand in the web UI and on the login screen.
 main language: the one-line descriptions the server writes for uploaded documents are in it.
 `server.org_description` is a short description of the organisation, given to the vision
 model as context when it OCRs scanned PDFs.
+`server.org_system_prompt` is text appended to the system prompt of every model call
+(chat, background and delegated calls alike): house rules, terminology, tone.
 
 Now `http://<host>:<addr>/` serves the app and `…/api/v1/…` the API. With `web.dir`
 empty the embedded UI is served (none, if the binary was built without one).

@@ -136,6 +136,7 @@ func main() {
 	recorder := recordUsage(store, usageStore)
 	router := llm.NewRoutingProvider(providers, cfg.Routing.DefaultProvider, cfg.Routing.FallbackOrder, cfg.Routing.ModelRules, ctxWindows, recorder)
 	router.SetFallbackModel(cfg.Routing.FallbackModel)
+	router.SetSystemSuffix(cfg.Server.OrgSystemPrompt)
 	log.Printf("models: suite=%s default_provider=%s fallback_order=%v fallback_model=%q", cfg.ModelSuite, cfg.Routing.DefaultProvider, cfg.Routing.FallbackOrder, cfg.Routing.FallbackModel)
 	for _, p := range cfg.Providers {
 		log.Printf("models: provider %q -> %s @ %s (local=%v)", p.Name, p.Model, p.BaseURL, p.Local)

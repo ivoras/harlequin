@@ -188,7 +188,8 @@ func cliAgent(configPath string) (*config.Config, *storage.Manager, *agent.Agent
 	}
 	router := llm.NewRoutingProvider(providers, cfg.Routing.DefaultProvider, cfg.Routing.FallbackOrder, cfg.Routing.ModelRules, nil, rec)
 	router.SetFallbackModel(cfg.Routing.FallbackModel)
-	mem := memory.NewStore(store.Shared, embedder)
+	router.SetSystemSuffix(cfg.Server.OrgSystemPrompt)
+	mem :=memory.NewStore(store.Shared, embedder)
 	if cfg.Memory.ConflictCheckEnabled() {
 		mem.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
 	}

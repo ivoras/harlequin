@@ -151,6 +151,9 @@ type ServerConfig struct {
 	// language its documents use. Given to the vision OCR model as context
 	// (names, language); empty = none.
 	OrgDescription string `yaml:"org_description"`
+	// OrgSystemPrompt is appended to the system prompt of every LLM call
+	// (chat, aux, delegated, extraction); empty = none.
+	OrgSystemPrompt string `yaml:"org_system_prompt"`
 	// OrgLanguage is the organisation's main language as a BCP 47 / ISO 639
 	// code ("en", "hr", ...). Default "en".
 	OrgLanguage string `yaml:"org_language"`
