@@ -43,3 +43,24 @@ func TestStreamEventsInterleaveChronologically(t *testing.T) {
 		t.Fatalf("thinking text misplaced: %q / %q", m.blocks[0].text, m.blocks[4].text)
 	}
 }
+
+// A context summary is one divider, placed before the newest kept user
+// messages; a later one (or a replay) replaces it.
+func TestContextSummaryDividerPlacement(t *testing.T) {
+	m := &Model{cfg: &clientcfg.Config{}, styles: newStyles(), width: 80}
+	for _, r := range []string{"user", "assistant", "user", "assistant", "user"} {
+		m.blocks = append(m.blocks, roleBlock{role: r, text: r})
+	}
+	for _, tc := range []struct{ kept, at int }{{2, 2}, {1, 4}, {9, 0}} {
+		m.handleStreamEvent(types.StreamEvent{Type: types.SSEContextSummarized, Text: "S", KeptTurns: tc.kept})
+		n, at := 0, -1
+		for i, b := range m.blocks {
+			if b.role == "summary" {
+				n, at = n+1, i
+			}
+		}
+		if n != 1 || at != tc.at || len(m.blocks) != 6 {
+			t.Fatalf("kept %d: %d dividers, at %d of %d blocks", tc.kept, n, at, len(m.blocks))
+		}
+	}
+}

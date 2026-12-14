@@ -169,8 +169,12 @@ agent:
   # whole), then reasoning and long tool-call arguments of turns older than the
   # newest keep_turns are trimmed; the stored session is untouched. Separate from
   # the model's window: every step resends the prompt, so a 600k-token context is
-  # costly long before it is full. Defaults: enabled, 150000, 8, 2.
-  # compaction: {enabled: true, threshold_tokens: 150000, keep_tool_results: 8, keep_turns: 2}
+  # costly long before it is full. If a request is still over 80% of the chat
+  # model's window after that, the aux model summarises the turns before the
+  # newest keep_turns (summarization_enabled; lossy, so the user is notified and
+  # the transcript shows where it applies; messages are kept). Defaults:
+  # enabled, 150000, true, 8, 2.
+  # compaction: {enabled: true, threshold_tokens: 150000, summarization_enabled: true, keep_tool_results: 8, keep_turns: 2}
   temperature: 0.2         # lower = less creative, fewer hallucinations (0–2)
   skill_render_timeout: "2s"
   js_tool_timeout: "10s"

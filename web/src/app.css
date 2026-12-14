@@ -202,6 +202,10 @@ hr { border: none; border-top: 1px solid var(--border); }
 /* turn-end stats line inside the transcript */
 .stats { opacity: 0.75; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px; border-top: 1px solid var(--border-soft); padding-top: 4px; }
+/* where the assistant's view of the conversation begins (context summary) */
+.summary-divider { border-top: 1px dashed var(--warn); margin: 8px 0; padding-top: 6px; color: var(--muted); }
+.summary-divider > summary { cursor: pointer; }
+.summary-divider pre { white-space: pre-wrap; }
 
 /* document citations in assistant messages (d.u.939 …) */
 .cite { color: var(--accent); background: rgba(140, 233, 154, 0.07);

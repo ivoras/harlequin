@@ -287,6 +287,7 @@ func main() {
 		CompactThreshold:    cfg.Agent.Compaction.Threshold(),
 		CompactKeep:         cfg.Agent.Compaction.Keep(),
 		CompactKeepTurns:    cfg.Agent.Compaction.KeepTurns(),
+		Summarize:           cfg.Agent.Compaction.Summarization(),
 		Vision:              cfg.ChatVision(),
 		Email:               emailSender,
 		Temperature:         cfg.Agent.TemperatureValue(),

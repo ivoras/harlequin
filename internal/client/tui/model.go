@@ -406,6 +406,8 @@ func (m *Model) renderBlock(b roleBlock) string {
 		return m.wrapStyled(m.styles.Tool, b.text)
 	case "error":
 		return m.wrapStyled(m.styles.Error, "error: "+b.text)
+	case "summary":
+		return m.wrapStyled(m.styles.Status, "── Messages above were summarized for the assistant: it now sees only a summary of them (/export raw includes it) ──")
 	case "status":
 		return m.wrapStyled(m.styles.Status, b.text)
 	case "notification":

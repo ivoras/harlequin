@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -446,6 +447,8 @@ func (m *Model) handleStreamEvent(ev types.StreamEvent) (tea.Model, tea.Cmd) {
 		m.refreshViewport()
 	case types.SSEError:
 		m.appendBlock("error", ev.Error)
+	case types.SSEContextSummarized:
+		m.placeSummary(ev.Text, ev.KeptTurns)
 	case types.SSEHatChanged:
 		// Another client or member (or the agent's wear_hat) changed this session's hat.
 		if h := ev.HatChange; h != nil && h.SessionID == m.sessionID && h.ProjectID == m.activeProjectID {
@@ -852,8 +855,27 @@ func (m *Model) renderHistory(msgs []types.Message) {
 			m.appendBlock("tool", "  ↳ "+truncate(strings.TrimSpace(msg.Content), 200))
 		case "error":
 			m.appendBlock("error", msg.Content)
+		case types.RoleSummary:
+			m.appendBlock("summary", msg.Content)
 		}
 	}
+}
+
+// placeSummary puts the one summary divider before the newest kept user
+// messages (all of them kept when fewer are shown), replacing an earlier one.
+func (m *Model) placeSummary(text string, kept int) {
+	blocks := slices.DeleteFunc(m.blocks, func(b roleBlock) bool { return b.role == "summary" })
+	at := 0
+	for i := len(blocks) - 1; i >= 0; i-- {
+		if blocks[i].role == "user" {
+			if kept--; kept <= 0 {
+				at = i
+				break
+			}
+		}
+	}
+	m.blocks = slices.Insert(blocks, at, roleBlock{role: "summary", text: text})
+	m.refreshViewport()
 }
 
 // trimHistory drops messages belonging to the in-flight turn (id > through); the

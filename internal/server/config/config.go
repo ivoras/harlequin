@@ -426,6 +426,10 @@ type CompactionConfig struct {
 	Enabled *bool `yaml:"enabled"`
 	// ThresholdTokens is the request size that triggers compaction (default 150000).
 	ThresholdTokens int `yaml:"threshold_tokens"`
+	// SummarizationEnabled (default true) lets the aux model summarise the
+	// oldest turns when, after stubbing and trimming, a request is still over
+	// 80% of the chat model's window.
+	SummarizationEnabled *bool `yaml:"summarization_enabled"`
 	// KeepToolResults is how many of the newest tool results stay intact (default 8).
 	KeepToolResults int `yaml:"keep_tool_results"`
 	// TurnsToKeep is how many of the newest turns (the current one included)
@@ -450,6 +454,12 @@ func (c CompactionConfig) Keep() int {
 		return c.KeepToolResults
 	}
 	return 8
+}
+
+// Summarization reports whether summarization is on (off too when compaction
+// as a whole is disabled).
+func (c CompactionConfig) Summarization() bool {
+	return (c.Enabled == nil || *c.Enabled) && (c.SummarizationEnabled == nil || *c.SummarizationEnabled)
 }
 
 // KeepTurns returns how many newest turns are never trimmed.

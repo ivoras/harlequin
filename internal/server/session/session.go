@@ -102,6 +102,65 @@ func (s *Store) SetHat(ctx context.Context, db *sql.DB, id int64, hat string) er
 	return err
 }
 
+// Summary is a context summary: the model sees Text in place of the session's
+// messages up to ThroughMessageID (the messages themselves stay).
+type Summary struct {
+	ID, ThroughMessageID int64
+	Text, Model          string
+	CreatedAt            time.Time
+}
+
+// AddSummary stores a new context summary; older ones are kept.
+func (s *Store) AddSummary(ctx context.Context, db *sql.DB, sessionID, through int64, text, model string) error {
+	_, err := db.ExecContext(ctx,
+		`INSERT INTO session_summaries(session_id, through_message_id, text, model) VALUES (?, ?, ?, ?)`,
+		sessionID, through, text, model)
+	return err
+}
+
+// CurrentSummary returns the summary in use for msgs (the session's messages)
+// and the index of the first message after it: the newest summary whose last
+// message still exists, so one cut away by a rewind or clear falls back to an
+// older one. nil, 0 when there is none.
+func (s *Store) CurrentSummary(ctx context.Context, db *sql.DB, sessionID int64, msgs []types.Message) (*Summary, int, error) {
+	rows, err := db.QueryContext(ctx,
+		`SELECT id, through_message_id, text, model, created_at FROM session_summaries WHERE session_id = ? ORDER BY id DESC`, sessionID)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	at := make(map[int64]int, len(msgs))
+	for i, m := range msgs {
+		at[m.ID] = i
+	}
+	for rows.Next() {
+		var sum Summary
+		if err := rows.Scan(&sum.ID, &sum.ThroughMessageID, &sum.Text, &sum.Model, &sum.CreatedAt); err != nil {
+			return nil, 0, err
+		}
+		if i, ok := at[sum.ThroughMessageID]; ok {
+			return &sum, i + 1, nil
+		}
+	}
+	return nil, 0, rows.Err()
+}
+
+// MessagesWithSummary is Messages plus, right after the last message the
+// summary in use covers, a types.RoleSummary entry carrying its text (same id
+// as that message), so clients can mark where the model's view begins.
+func (s *Store) MessagesWithSummary(ctx context.Context, db *sql.DB, sessionID int64) ([]types.Message, error) {
+	msgs, err := s.Messages(ctx, db, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	sum, after, err := s.CurrentSummary(ctx, db, sessionID, msgs)
+	if err != nil || sum == nil {
+		return msgs, err
+	}
+	marker := types.Message{ID: sum.ThroughMessageID, SessionID: sessionID, Role: types.RoleSummary, Content: sum.Text, CreatedAt: sum.CreatedAt}
+	return append(msgs[:after:after], append([]types.Message{marker}, msgs[after:]...)...), nil
+}
+
 // SetTitle replaces a session's title (used by the auto-titler). It does not
 // bump updated_at, so a system-generated title doesn't reorder the recents list.
 func (s *Store) SetTitle(ctx context.Context, db *sql.DB, id int64, title string) error {

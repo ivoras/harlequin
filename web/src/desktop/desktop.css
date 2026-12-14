@@ -259,6 +259,10 @@ kbd { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--fa
 .tabs button { box-shadow: none; }
 .tabs button.active { color: var(--accent-text); border-color: var(--accent-dim); background: var(--accent-soft); }
 .stats { opacity: 0.8; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--faint); }
+/* where the assistant's view of the conversation begins (context summary) */
+.summary-divider { border-top: 1px dashed var(--warn); margin: 10px 0; padding-top: 6px; font-size: 12px; color: var(--muted); }
+.summary-divider > summary { cursor: pointer; }
+.summary-divider pre { white-space: pre-wrap; }
 
 /* management panels (reused views) */
 .panel { flex: 1; min-height: 0; overflow-y: auto; }

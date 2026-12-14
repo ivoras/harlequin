@@ -415,7 +415,7 @@ func (s *Server) handleProjectMessages(w http.ResponseWriter, r *http.Request) {
 		if _, e := s.Sessions.Get(r.Context(), pdb, sid, u.ID); e != nil {
 			return e
 		}
-		msgs, e := s.Sessions.Messages(r.Context(), pdb, sid)
+		msgs, e := s.Sessions.MessagesWithSummary(r.Context(), pdb, sid)
 		out = msgs
 		return e
 	})

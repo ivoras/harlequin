@@ -140,6 +140,9 @@ type Agent struct {
 	// CompactThreshold (tokens; 0 = off), CompactKeep and CompactKeepTurns
 	// configure context compaction in the step loop (see compactHistory).
 	CompactThreshold, CompactKeep, CompactKeepTurns int
+	// Summarize lets the aux model summarise the oldest turns when a compacted
+	// request is still over 80% of the window (see summarizeOldTurns).
+	Summarize bool
 	// SkillToolsUpfront offers skill tools before their skill is loaded
 	// (agent.skill_tools_upfront); by default they are deferred.
 	SkillToolsUpfront bool
@@ -313,7 +316,9 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 	if err != nil {
 		return "", err
 	}
-	priorMsgs := modelHistory(history)
+	// A stored summary stands in for the messages it covers.
+	summary := a.loadSessionSummary(ctx, rc, history)
+	priorMsgs := modelHistory(history[summary.from:])
 
 	tools := a.buildTools(ctx, rc)
 	// Sorted (offeredTools): the chat template renders tools into the prompt
@@ -345,7 +350,7 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 	systemPrompt := a.composeSystemPrompt(ctx, rc)
 	a.logEvent(ctx, rc, sessionlog.TypeSystemPrompt, map[string]any{"content": systemPrompt})
 
-	msgs := append([]llm.Message{{Role: llm.RoleSystem, Content: systemPrompt}}, priorMsgs...)
+	msgs := append([]llm.Message{{Role: llm.RoleSystem, Content: withSummary(systemPrompt, summary.text)}}, priorMsgs...)
 
 	a.attachImages(ctx, rc, msgs)
 
@@ -387,14 +392,27 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 		// session): the stubs are re-derived from it every step, which is what
 		// keeps them identical from one step and turn to the next.
 		reqMsgs, reqTools := msgs, toolDefs
-		if thr := a.compactThreshold(turnContextMax); thr > 0 {
-			var st compactStats
-			if reqMsgs, st = compactHistory(msgs, toolDefs, thr, a.CompactKeep, a.CompactKeepTurns); st.Elided+st.Trimmed > 0 {
-				log.Printf("agent: session %d step %d compacted context: %d old tool results elided, %d earlier-turn calls trimmed (%d in all), ~%d -> ~%d tokens", sessionID, step, st.Elided, st.Trimmed, st.Total, st.TokensBefore, st.TokensAfter)
-				a.logEvent(ctx, rc, sessionlog.TypeContextCompacted, map[string]any{
-					"elided": st.Elided, "trimmed": st.Trimmed, "elided_total": st.Total, "chars_freed": st.CharsFreed,
-					"tokens_before": st.TokensBefore, "tokens_after": st.TokensAfter, "threshold": thr,
-				})
+		compact := func() {
+			reqMsgs = msgs
+			if thr := a.compactThreshold(turnContextMax); thr > 0 {
+				var st compactStats
+				if reqMsgs, st = compactHistory(msgs, toolDefs, thr, a.CompactKeep, a.CompactKeepTurns); st.Elided+st.Trimmed > 0 {
+					log.Printf("agent: session %d step %d compacted context: %d old tool results elided, %d earlier-turn calls trimmed (%d in all), ~%d -> ~%d tokens", sessionID, step, st.Elided, st.Trimmed, st.Total, st.TokensBefore, st.TokensAfter)
+					a.logEvent(ctx, rc, sessionlog.TypeContextCompacted, map[string]any{
+						"elided": st.Elided, "trimmed": st.Trimmed, "elided_total": st.Total, "chars_freed": st.CharsFreed,
+						"tokens_before": st.TokensBefore, "tokens_after": st.TokensAfter, "threshold": thr,
+					})
+				}
+			}
+		}
+		compact()
+		// Last resort, lossy: still near the window after compaction, the oldest
+		// turns become a stored summary (msgs is rebuilt on it, so later steps and
+		// turns start from the same summary).
+		if a.Summarize && turnContextMax > 0 && llm.EstimateMessagesTokens(reqMsgs, reqTools) > turnContextMax*summaryTriggerPct/100 {
+			if m, ok := a.summarizeOldTurns(ctx, rc, summary, msgs, systemPrompt); ok {
+				msgs = m
+				compact()
 			}
 		}
 

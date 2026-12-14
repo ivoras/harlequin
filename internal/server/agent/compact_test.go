@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -13,6 +14,7 @@ import (
 	"github.com/ivoras/harlequin/internal/server/config"
 	"github.com/ivoras/harlequin/internal/server/jsrun"
 	"github.com/ivoras/harlequin/internal/server/llm"
+	"github.com/ivoras/harlequin/internal/server/notify"
 	"github.com/ivoras/harlequin/internal/server/session"
 	"github.com/ivoras/harlequin/internal/server/skills"
 	"github.com/ivoras/harlequin/internal/server/storage"
@@ -230,8 +232,9 @@ func TestCompactionConfigDefaultsAndWindowCap(t *testing.T) {
 		t.Fatalf("defaults %d/%d/%d", c.Threshold(), c.Keep(), c.KeepTurns())
 	}
 	off := false
-	if (config.CompactionConfig{Enabled: &off}).Threshold() != 0 {
-		t.Fatal("enabled:false must give 0")
+	if (config.CompactionConfig{Enabled: &off}).Threshold() != 0 || !c.Summarization() ||
+		(config.CompactionConfig{Enabled: &off}).Summarization() || (config.CompactionConfig{SummarizationEnabled: &off}).Summarization() {
+		t.Fatal("enabled:false must give 0 and no summarization; summarization defaults to on")
 	}
 	a := &Agent{CompactThreshold: 150000}
 	if a.compactThreshold(0) != 150000 || a.compactThreshold(1048576) != 150000 || a.compactThreshold(100000) != 60000 {
@@ -347,4 +350,114 @@ func TestRunCompactsOldToolResultsInTheStepLoop(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// summaryProvider answers chat requests with "ok" (recording them) and aux
+// requests with a numbered summary.
+type summaryProvider struct {
+	chats *[][]llm.Message
+	aux   *int
+}
+
+func (summaryProvider) Name() string { return "sum" }
+func (p summaryProvider) Chat(_ context.Context, req llm.ChatRequest) (<-chan llm.Chunk, error) {
+	text := "ok"
+	if req.Model == "aux" {
+		*p.aux++
+		text = fmt.Sprintf("SUMMARY-%d", *p.aux)
+	} else {
+		*p.chats = append(*p.chats, req.Messages)
+	}
+	ch := make(chan llm.Chunk, 2)
+	ch <- llm.Chunk{TextDelta: text}
+	ch <- llm.Chunk{Done: true, Model: "fake"}
+	close(ch)
+	return ch, nil
+}
+
+// When a compacted request is still over 80% of the window, the turns before
+// the newest keep_turns become a stored aux-model summary in the system prompt:
+// later turns reuse it, the stored messages stay, the user is notified, and a
+// session cleared past the summary no longer gets it.
+func TestRunSummarizesOldTurnsPastTheWindow(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	mgr, err := storage.New(dir, filepath.Join(dir, "harlequin.db"), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.Close()
+	sessions := session.NewStore()
+	notes := notify.NewStore()
+	var chats [][]llm.Message
+	aux := 0
+	a := &Agent{
+		Provider: summaryProvider{chats: &chats, aux: &aux}, Storage: mgr, Sessions: sessions, MaxSteps: 5,
+		Runner:           jsrun.New(jsrun.Options{}),
+		Skills:           skills.NewManager(mgr.Shared, fstest.MapFS{}, jsrun.New(jsrun.Options{}), nil),
+		CompactThreshold: 150000, CompactKeep: 8, CompactKeepTurns: 2, Summarize: true,
+		BackgroundModel: "aux", Notify: notes,
+		ContextMax: func(model string) int {
+			if model == "aux" {
+				return 1_000_000
+			}
+			return 75000 // summarise past 60000; each prompt below is ~15000, the tools ~7000
+		},
+	}
+	var sessID int64
+	withUser := func(f func(udb *sql.DB)) {
+		_ = mgr.WithUser(ctx, 1, func(udb *sql.DB) error { f(udb); return nil })
+	}
+	withUser(func(udb *sql.DB) {
+		s, err := sessions.Create(ctx, udb, 1, "t", "", types.APIREST, types.InterfaceWeb)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sessID = s.ID
+	})
+	var events []types.StreamEvent
+	run := func(prompt string) []llm.Message {
+		t.Helper()
+		if err := a.Run(ctx, 0, sessID, 1, "u@x", types.RoleUser, "", "", prompt, "", func(e types.StreamEvent) { events = append(events, e) }); err != nil {
+			t.Fatal(err)
+		}
+		return chats[len(chats)-1]
+	}
+	sees := func(req []llm.Message, s string) bool {
+		return slices.ContainsFunc(req, func(m llm.Message) bool { return strings.Contains(m.Content, s) })
+	}
+	prompts := []string{strings.Repeat("a", 60000), strings.Repeat("b", 60000), strings.Repeat("c", 60000), strings.Repeat("d", 60000)}
+	for _, p := range prompts[:3] {
+		run(p)
+	}
+	if aux != 0 {
+		t.Fatalf("summarised under 80%% of the window (%d aux calls)", aux)
+	}
+	req := run(prompts[3])
+	if aux != 1 || !strings.Contains(req[0].Content, "SUMMARY-1") || sees(req, prompts[0]) || sees(req, prompts[1]) || !sees(req, prompts[2]) || !sees(req, prompts[3]) {
+		t.Fatalf("aux=%d; request after summarising: system has summary=%v", aux, strings.Contains(req[0].Content, "SUMMARY-1"))
+	}
+	if !slices.ContainsFunc(events, func(e types.StreamEvent) bool {
+		return e.Type == types.SSEContextSummarized && e.Text == "SUMMARY-1" && e.KeptTurns == 2
+	}) {
+		t.Fatal("no context_summarized event keeping 2 turns")
+	}
+	withUser(func(udb *sql.DB) {
+		// The listing keeps every message and marks the summary right after the
+		// second turn's reply.
+		msgs, _ := sessions.MessagesWithSummary(ctx, udb, sessID)
+		if len(msgs) != 9 || msgs[4].Role != types.RoleSummary || msgs[4].Content != "SUMMARY-1" || msgs[4].ID != msgs[3].ID || msgs[5].Content != prompts[2] {
+			t.Fatalf("listing: %d messages, [4] = %s %q", len(msgs), msgs[4].Role, msgs[4].Content)
+		}
+		if pending, _ := notes.ListPending(ctx, udb, types.InterfaceWeb); len(pending) != 1 {
+			t.Fatalf("%d notifications", len(pending))
+		}
+	})
+	if req := run("hi"); aux != 1 || !strings.Contains(req[0].Content, "SUMMARY-1") || sees(req, prompts[1]) {
+		t.Fatalf("the next turn must reuse the stored summary (aux=%d)", aux)
+	}
+	withUser(func(udb *sql.DB) { _, _ = sessions.ClearMessages(ctx, udb, sessID) })
+	if req := run("fresh"); strings.Contains(req[0].Content, "SUMMARY") {
+		t.Fatal("a cleared session kept the summary of its deleted messages")
+	}
 }

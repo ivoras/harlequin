@@ -14,7 +14,8 @@ export type Item =
   | { kind: "tool"; name: string; args: string; output: string; ms: number; done: boolean }
   | { kind: "ask"; question: string; options: string[] }
   | { kind: "stats"; text: string } // turn-end model/PP/TG/ctx summary
-  | { kind: "error"; text: string }; // turn failure, kept in the transcript
+  | { kind: "error"; text: string } // turn failure, kept in the transcript
+  | { kind: "summary"; text: string }; // the model sees text in place of everything above
 
 // fmtk renders a token count compactly (11k / 100k).
 function fmtk(n: number): string {
@@ -378,6 +379,22 @@ class SessionController {
         if (h && h.session_id === this.currentId && (h.project_id ?? 0) === this.projectID) wornHat.set(h.hat);
         break;
       }
+      case SSE.ContextSummarized: {
+        // One divider: before the newest kept_turns user messages (a replay of
+        // the event, or a newer summary, replaces the old one).
+        this.items = this.items.filter((it) => it.kind !== "summary");
+        let left = ev.kept_turns || 1;
+        let at = 0; // fewer user messages shown than kept: all of it is kept
+        for (let i = this.items.length - 1; i >= 0; i--) {
+          const it = this.items[i];
+          if (it.kind === "msg" && it.role === "user" && --left === 0) {
+            at = i;
+            break;
+          }
+        }
+        this.items.splice(at, 0, { kind: "summary", text: ev.text || "" });
+        break;
+      }
       case SSE.StepReset: {
         // The failed step's unfinished thinking/text (everything after the last
         // tool or user item) is re-streamed from scratch.
@@ -430,6 +447,9 @@ function toItems(m: Message): Item[] {
   }
   if (m.role === "tool") {
     return [{ kind: "tool", name: m.name || "tool", args: "", output: m.content, ms: 0, done: true }];
+  }
+  if (m.role === "summary") {
+    return [{ kind: "summary", text: m.content }];
   }
   return [];
 }

@@ -96,7 +96,7 @@ export interface ToolCall {
 export interface Message {
   id: number;
   session_id: number;
-  role: string; // system | user | assistant | tool
+  role: string; // user | assistant | tool | error | summary (listing marker: the model sees content in place of the messages before it)
   content: string;
   tool_calls?: ToolCall[];
   tool_call_id?: string;
@@ -128,6 +128,7 @@ export const SSE = {
   SessionsChanged: "sessions_changed",
   HatChanged: "hat_changed",
   Chat: "chat",
+  ContextSummarized: "context_summarized",
 } as const;
 
 // Client→server frame types (WSClientMessage.type).
@@ -178,6 +179,9 @@ export interface StreamEvent {
   doc?: { op: "created" | "updated" | "deleted"; scope: string; project_id?: number; doc_id?: number };
   // SSE.HatChanged payload: the hat a session wears changed ("" = off).
   hat_change?: { session_id: number; project_id?: number; hat: string };
+  // SSE.ContextSummarized: the model still sees this many of the newest user
+  // messages whole (text is the summary of everything before them).
+  kept_turns?: number;
 }
 
 export interface Notification {

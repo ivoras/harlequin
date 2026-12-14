@@ -277,6 +277,11 @@
           </details>
         {:else if it.kind === "stats"}
           <div class="stats">{it.text}</div>
+        {:else if it.kind === "summary"}
+          <details class="summary-divider">
+            <summary>Messages above were summarized for the assistant — it now sees only this summary of them</summary>
+            <pre class="fold-pre">{it.text}</pre>
+          </details>
         {:else if it.kind === "error"}
           <div class="turn-error">⚠ {it.text}</div>
         {:else if it.kind === "ask"}

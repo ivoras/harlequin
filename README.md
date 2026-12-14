@@ -36,7 +36,9 @@ It's perfectly capable of playing nicely with specific requirements such as EU-b
   rewound to any earlier message. Users see the same real-time LLM stream/chat when
   connected with multiple clients. Long conversations are compacted automatically
   (old, large tool results are stubbed, then earlier turns' reasoning and long
-  tool-call arguments are trimmed) to keep cost down. Users pick the chat
+  tool-call arguments are trimmed) to keep cost down; a conversation that still
+  outgrows the model's window has its oldest turns summarised (the user is told,
+  and the transcript marks where the summary applies). Users pick the chat
   model's reasoning effort (low / medium / high) per message; the choice is
   remembered, and each turn records the effort it ran at.
 - **Layered memory** — personal / shared (org) / project [scopes](docs/SCOPES.md) with structured

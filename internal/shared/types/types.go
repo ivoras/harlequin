@@ -495,6 +495,11 @@ type MCPAuthStartResult struct {
 	AuthorizeURL string `json:"authorize_url"`
 }
 
+// RoleSummary marks the entry the message listing inserts after the last
+// message a context summary covers: from there on the model sees the
+// conversation itself, before it only the summary (Content).
+const RoleSummary = "summary"
+
 // Message is a single message in a session.
 type Message struct {
 	ID        int64      `json:"id"`
@@ -575,6 +580,10 @@ const (
 	// StreamEvent.HatChange), so other clients/members update their chip.
 	// Connection-level: not part of a turn's replay buffer.
 	SSEHatChanged = "hat_changed"
+	// SSEContextSummarized: the oldest turns were summarised for the model (Text
+	// is the summary); clients put a divider before the newest KeptTurns user
+	// messages, replacing any earlier one.
+	SSEContextSummarized = "context_summarized"
 )
 
 // HatChange is the payload of an SSEHatChanged event. ProjectID 0 = a personal
@@ -670,6 +679,9 @@ type StreamEvent struct {
 	HatChange *HatChange `json:"hat_change,omitempty"`
 	// Chat (SSEChat) is a project chatroom message.
 	Chat *ChatMessage `json:"chat,omitempty"`
+	// KeptTurns (SSEContextSummarized) is how many of the newest user messages
+	// the model still sees whole.
+	KeptTurns int `json:"kept_turns,omitempty"`
 }
 
 // TurnTiming reports model operation timing aggregated over a turn's LLM calls.

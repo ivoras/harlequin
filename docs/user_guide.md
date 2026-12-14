@@ -183,6 +183,17 @@ project's chat. After each turn a context meter shows the
 tokens used, the context window and the model; click it for the full context
 breakdown.
 
+**Very long conversations.** As a conversation grows, the assistant stops
+re-reading old tool output and its own earlier reasoning in full (you see
+everything as before). If it still outgrows what the model can read at once,
+its oldest part is replaced, for the assistant, by a summary: you get an alert
+saying so, and the transcript shows a divider ("Messages above were
+summarized…") that opens to the summary itself. Nothing is deleted, but the
+assistant no longer sees those messages word for word, so details from them
+may be lost and its answers about that earlier work may be less accurate.
+Start a new conversation for a new task: what you saved to memory, documents
+and skills carries over.
+
 The **side panel** on the right (toggle with the header's panel button; drag
 its left edge to resize it) has up to three tabs:
 

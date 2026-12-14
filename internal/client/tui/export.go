@@ -98,6 +98,8 @@ func formatExportBlock(b roleBlock) string {
 		return formatExportTool(text)
 	case "error":
 		return "## Error\n\n> " + strings.ReplaceAll(text, "\n", "\n> ") + "\n"
+	case "summary":
+		return "## Summary the assistant sees in place of the messages above\n\n" + text + "\n"
 	case "status":
 		return "*" + text + "*\n\n"
 	case "info":

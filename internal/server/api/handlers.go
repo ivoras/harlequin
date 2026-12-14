@@ -603,7 +603,7 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 			return e
 		}
 		var e error
-		msgs, e = s.Sessions.Messages(r.Context(), udb, id)
+		msgs, e = s.Sessions.MessagesWithSummary(r.Context(), udb, id)
 		return e
 	})
 	if err != nil {

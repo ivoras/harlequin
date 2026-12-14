@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/ivoras/harlequin/internal/server/db"
+	"github.com/ivoras/harlequin/internal/shared/types"
 )
 
 func TestRewindToUserMessage(t *testing.T) {
@@ -33,6 +34,13 @@ func TestRewindToUserMessage(t *testing.T) {
 		msgs, _ := s.Messages(ctx, d, sess.ID)
 		return len(msgs)
 	}
+	// Summaries through the first and the second answer; the newer is in use.
+	all, _ := s.Messages(ctx, d, sess.ID)
+	_ = s.AddSummary(ctx, d, sess.ID, all[3].ID, "old", "aux")
+	_ = s.AddSummary(ctx, d, sess.ID, all[5].ID, "new", "aux")
+	if sum, from, _ := s.CurrentSummary(ctx, d, sess.ID, all); sum == nil || sum.Text != "new" || from != 6 {
+		t.Fatalf("current summary %+v from %d", sum, from)
+	}
 	// Wrong text or index: refused, nothing deleted.
 	if _, err := s.RewindToUserMessage(ctx, d, sess.ID, 2, "something else"); !errors.Is(err, ErrRewindMismatch) || count() != 8 {
 		t.Fatalf("mismatch: err=%v count=%d", err, count())
@@ -51,5 +59,10 @@ func TestRewindToUserMessage(t *testing.T) {
 	msgs, _ := s.Messages(ctx, d, sess.ID)
 	if msgs[3].Content != "first answer" {
 		t.Fatalf("last kept message %q", msgs[3].Content)
+	}
+	// The rewind cut the newer summary's last message: the older one applies,
+	// and the listing marks it after the first answer.
+	if listed, _ := s.MessagesWithSummary(ctx, d, sess.ID); len(listed) != 5 || listed[4].Role != types.RoleSummary || listed[4].Content != "old" {
+		t.Fatalf("listing after rewind: %+v", listed)
 	}
 }
