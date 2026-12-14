@@ -1477,6 +1477,17 @@ func attributeUpload(ctx context.Context, userID int64, in uploadInput) context.
 	return llm.WithAttribution(ctx, a)
 }
 
+// ExtractFile is the upload extraction for an already stored file (the
+// reingest-doc command): the text and page starts an upload of data under
+// filename gets now. Only Converter and PDFExtract need to be set on s.
+func (s *Server) ExtractFile(ctx context.Context, filename string, data []byte) (types.CreateDocumentRequest, error) {
+	req, _, msg := s.extractDocument(ctx, uploadInput{data: data, filename: filename, title: filename})
+	if msg != "" {
+		return req, errors.New(msg)
+	}
+	return req, nil
+}
+
 func (s *Server) extractDocument(ctx context.Context, in uploadInput) (req types.CreateDocumentRequest, status int, msg string) {
 	data, title, scope, projectID := in.data, in.title, in.scope, in.projectID
 	header := struct{ Filename string }{in.filename}

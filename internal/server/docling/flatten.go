@@ -3,6 +3,7 @@ package docling
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -20,6 +21,8 @@ type doclingDoc struct {
 	Texts  []doclingText  `json:"texts"`
 	Groups []doclingNode  `json:"groups"`
 	Tables []doclingTable `json:"tables"`
+	// Pages is keyed by 1-based page number; it also lists pages with no text.
+	Pages map[string]json.RawMessage `json:"pages"`
 }
 
 type doclingRef struct {
@@ -70,6 +73,15 @@ func flattenDoclingJSON(raw json.RawMessage) (string, []int, error) {
 	}
 	f := &flattener{doc: &doc, visited: map[string]bool{}}
 	f.walk(doc.Body.Children)
+	// Trailing pages without text still get a start, so the page count is
+	// right and a scan with text on its first page only shows its other pages.
+	for k := range doc.Pages {
+		if n, err := strconv.Atoi(k); err == nil {
+			for len(f.starts) < n {
+				f.starts = append(f.starts, f.runeOff)
+			}
+		}
+	}
 	return f.sb.String(), f.starts, nil
 }
 

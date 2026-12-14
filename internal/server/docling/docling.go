@@ -19,6 +19,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // DefaultTimeout bounds one conversion. Docling runs layout models per page,
@@ -31,16 +33,23 @@ type Client struct {
 	baseURL string
 	fast    bool
 	hc      *http.Client
-	// noTextFallback, when set, is tried before the OCR retry for a PDF with no
-	// text in fast mode (see SetNoTextFallback).
-	noTextFallback func(ctx context.Context, filename string, data []byte) (string, []int, error)
+	// pageOCR, when set, reads the pages fast mode left (nearly) empty (see
+	// SetPageOCR).
+	pageOCR func(ctx context.Context, filename string, data []byte, pages []int) ([]string, error)
 }
 
-// SetNoTextFallback registers a paged converter (e.g. a vision model) tried
-// first when fast mode finds no text; if it fails, the docling OCR retry runs.
-func (c *Client) SetNoTextFallback(f func(ctx context.Context, filename string, data []byte) (string, []int, error)) {
-	c.noTextFallback = f
+// SetPageOCR registers a per-page OCR (e.g. a vision model) for PDF pages with
+// under minPageRunes of text in fast mode — scans, including those carrying a
+// typed note or stamp. It gets 0-based pages and returns one text per page
+// read (possibly fewer than asked, "" for a blank page). If it fails, the
+// docling OCR retry runs.
+func (c *Client) SetPageOCR(f func(ctx context.Context, filename string, data []byte, pages []int) ([]string, error)) {
+	c.pageOCR = f
 }
+
+// minPageRunes is the non-space text below which a fast-mode page counts as an
+// image to OCR. A real text page has far more; a stamp or page number less.
+const minPageRunes = 30
 
 // New builds a client for the docling-serve at baseURL (e.g.
 // "http://127.0.0.1:5001"). timeout <= 0 uses DefaultTimeout. fast trades
@@ -250,20 +259,87 @@ func (c *Client) convertMD(ctx context.Context, filename string, data []byte, fa
 // chunks keep their page citations.
 func (c *Client) ConvertPaged(ctx context.Context, filename string, data []byte) (string, []int, error) {
 	text, starts, err := c.convertPaged(ctx, filename, data, c.fast)
-	if errors.Is(err, errNoText) && c.fast {
-		if c.noTextFallback != nil {
-			log.Printf("docling: %q has no text in fast mode; trying the vision model", filename)
-			t, st, ferr := c.noTextFallback(ctx, filename, data)
-			if ferr == nil {
+	noText := errors.Is(err, errNoText)
+	if !c.fast || (err != nil && !noText) {
+		return text, starts, err
+	}
+	if c.pageOCR != nil {
+		pages := splitPages(text, starts)
+		var sparse []int
+		for i, p := range pages {
+			if nonSpaceRunes(p) < minPageRunes {
+				sparse = append(sparse, i)
+			}
+		}
+		if len(sparse) == 0 && !noText {
+			return text, starts, nil
+		}
+		log.Printf("docling: %q has %d of %d pages without text in fast mode; trying the vision model", filename, len(sparse), len(pages))
+		ocr, ferr := c.pageOCR(ctx, filename, data, sparse)
+		if ferr == nil {
+			for k, t := range ocr {
+				if t = strings.TrimSpace(t); t != "" {
+					pages[sparse[k]] = t
+				}
+			}
+			if t, st := joinPages(pages); strings.TrimSpace(t) != "" {
 				return t, st, nil
 			}
-			log.Printf("docling: vision OCR of %q failed (%v); retrying with docling OCR", filename, ferr)
-		} else {
-			log.Printf("docling: %q has no text in fast mode; retrying with OCR", filename)
+			ferr = errNoText
 		}
-		return c.convertPaged(ctx, filename, data, false)
+		log.Printf("docling: vision OCR of %q failed (%v); retrying with docling OCR", filename, ferr)
+	} else if noText {
+		log.Printf("docling: %q has no text in fast mode; retrying with OCR", filename)
+	} else {
+		return text, starts, nil
 	}
-	return text, starts, err
+	t, st, oerr := c.convertPaged(ctx, filename, data, false)
+	if oerr != nil && !noText {
+		return text, starts, nil // keep the fast-mode text rather than fail
+	}
+	return t, st, oerr
+}
+
+// splitPages cuts text at the page starts (rune offsets) into trimmed pages.
+func splitPages(text string, starts []int) []string {
+	r := []rune(text)
+	out := make([]string, len(starts))
+	for i, s := range starts {
+		e := len(r)
+		if i+1 < len(starts) {
+			e = starts[i+1]
+		}
+		out[i] = strings.TrimSpace(string(r[min(s, e):e]))
+	}
+	return out
+}
+
+// joinPages is splitPages' inverse: pages joined by blank lines (none around
+// an empty page), with each page's starting rune offset.
+func joinPages(pages []string) (string, []int) {
+	var sb strings.Builder
+	starts := make([]int, len(pages))
+	off := 0
+	for i, p := range pages {
+		if p != "" && sb.Len() > 0 {
+			sb.WriteString("\n\n")
+			off += 2
+		}
+		starts[i] = off
+		sb.WriteString(p)
+		off += utf8.RuneCountInString(p)
+	}
+	return sb.String(), starts
+}
+
+func nonSpaceRunes(s string) int {
+	n := 0
+	for _, r := range s {
+		if !unicode.IsSpace(r) {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *Client) convertPaged(ctx context.Context, filename string, data []byte, fast bool) (string, []int, error) {
@@ -279,7 +355,7 @@ func (c *Client) convertPaged(ctx context.Context, filename string, data []byte,
 		return "", nil, err
 	}
 	if strings.TrimSpace(text) == "" {
-		return "", nil, errNoText
+		return "", pageStarts, errNoText // the page count still serves page OCR
 	}
 	return text, pageStarts, nil
 }

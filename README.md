@@ -288,6 +288,7 @@ must come before any flags):
 | `deleteuser <email>` | Delete an account |
 | `reindex-vectors` | Rebuild vector tables after changing the embedding model |
 | `rederive-doc-memories [--dry-run] [--delete-auto-shared]` | Re-run document → memory extraction over existing documents |
+| `reingest-doc (--shared \| --project <id> \| --user <email>) <doc id>...` | Re-extract uploaded documents from their stored files with the current pipeline (e.g. scans uploaded before page OCR); text replaced in place, ids and citations kept |
 | `backfill-slot-keys` | Re-embed every memory slot key (one-time upgrade step) |
 | `print-trajectory <file.jsonl>` | Pretty-print a session log |
 
@@ -632,8 +633,10 @@ model_suites:
     vision: {base_url: "https://api.opper.ai/v3/compat", model: "alibaba:eu/qwen3-vl-plus", api_key_env: "OPPER_API_KEY"}
 ```
 
-If the vision model fails, docling's own OCR runs as the last fallback. Only the first 30
-pages are read, and only with docling as the converter.
+The vision model reads each page that came out with (almost) no text — under 30 characters,
+so a scan carrying a typed note, stamp or page number is still read — and its text replaces
+that page's. If the vision model fails, docling's own OCR runs as the last fallback. At most
+30 pages of a document are read, and only with docling as the converter.
 
 ### Legacy Office files (.doc, .xls, .xlsb, .ppt, .ods)
 

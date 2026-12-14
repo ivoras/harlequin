@@ -25,22 +25,24 @@ func (f fakeProvider) Chat(_ context.Context, req llm.ChatRequest) (<-chan llm.C
 	return ch, nil
 }
 
-func render(data []byte, _, _ int) ([][]byte, int, error) {
-	return [][]byte{[]byte("a"), []byte("bb"), []byte("c")}, 3, nil
+// render "rasterises" page i of a 3-page document as its letter.
+func render(_ []byte, _ int, pages []int) ([][]byte, error) {
+	var out [][]byte
+	for _, p := range pages {
+		out = append(out, []byte{"abc"[p]})
+	}
+	return out, nil
 }
 
-// Pages are joined in order with their rune offsets; any page error fails the document.
-func TestPDFJoinsPagesAndMapsOffsets(t *testing.T) {
+// Only the asked pages are read, in order; any page error fails the call.
+func TestPagesReadsTheGivenPages(t *testing.T) {
 	r := &Reader{Provider: fakeProvider{}, Model: "m", Render: render}
-	text, starts, err := r.PDF(context.Background(), "x.pdf", nil)
-	if err != nil || text != "page:a\n\npage:bb\n\npage:c" {
-		t.Fatalf("text=%q err=%v", text, err)
-	}
-	if len(starts) != 3 || starts[0] != 0 || starts[1] != 8 || starts[2] != 17 {
-		t.Fatalf("starts=%v", starts)
+	texts, err := r.Pages(context.Background(), "x.pdf", nil, []int{0, 2})
+	if err != nil || strings.Join(texts, "|") != "page:a|page:c" {
+		t.Fatalf("texts=%q err=%v", texts, err)
 	}
 	r.Provider = fakeProvider{fail: true}
-	if _, _, err := r.PDF(context.Background(), "x.pdf", nil); err == nil || !strings.Contains(err.Error(), "boom") {
+	if _, err := r.Pages(context.Background(), "x.pdf", nil, []int{1}); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -54,7 +56,7 @@ func TestOrgContextAndPrompt(t *testing.T) {
 	}
 	var seen atomic.Value
 	r := &Reader{Provider: promptSpy{&seen}, Model: "m", Context: "CTX", Render: render}
-	if _, _, err := r.PDF(context.Background(), "x.pdf", nil); err != nil || !strings.HasPrefix(seen.Load().(string), "CTX Transcribe") {
+	if _, err := r.Pages(context.Background(), "x.pdf", nil, []int{0}); err != nil || !strings.HasPrefix(seen.Load().(string), "CTX Transcribe") {
 		t.Fatalf("prompt %q err=%v", seen.Load(), err)
 	}
 }

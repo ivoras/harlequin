@@ -55,7 +55,7 @@ data_retention_days: 7     # delete session logs + per-user tmp dumps older than
 # vec0 tables — run `harlequin-server reindex-vectors`.
 model_suite: "local"   # "local" / "openrouter" / "deepseek" below, or your own
 
-# OCR scanned PDFs (no text in docling's fast mode) with the active suite's `vision`
+# OCR scanned PDF pages (< 30 chars in docling's fast mode) with the active suite's `vision`
 # model instead of docling's OCR; docling OCR stays the fallback. Pages are sent to
 # that model's provider. Add under a suite:
 #   vision: {base_url: ..., model: ..., api_key_env: ...}

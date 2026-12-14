@@ -163,15 +163,7 @@ func main() {
 	if cfg.Memory.ConflictCheckEnabled() {
 		memStore.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
 	}
-	docStore := documents.NewStore(store.Shared, embedder)
-	docStore.SetChunkConfig(documents.ChunkConfig{
-		Strategy:      cfg.Documents.Chunker,
-		SemAdjGate:    cfg.Documents.SemAdjGate,
-		MaxChunkRunes: cfg.Documents.MaxChunkRunes,
-		MinSentences:  cfg.Documents.MinSentences,
-	})
-	docStore.SetFusion(cfg.Documents.FTS5Weight, cfg.Documents.FTS5ScoreGatePct)
-	docStore.SetEmbedConcurrency(cfg.DocEmbedConcurrency())
+	docStore := newDocStore(cfg, store, embedder)
 	sessStore := session.NewStore()
 	auditStore := audit.NewStore()
 	sessionLog := sessionlog.New(cfg.SessionsDir(), cfg.Sessions.EnabledValue(), cfg.Sessions.LogTokens, cfg.Sessions.Redact)
@@ -266,18 +258,7 @@ func main() {
 	tgClient := telegram.New(cfg.Telegram.BotToken, cfg.Telegram.APIBase)
 	dispatch := notifyx.NewDispatcher(notifyStore, emailSender, tgClient, userCfgStore)
 
-	// Optional converter for PDF/DOCX uploads — docling or xberg, whichever is
-	// configured. Registered even when the instance is currently down: each
-	// upload retries it and falls back to the built-in extractors on failure.
-	var docConv api.DocConverter
-	if base := cfg.Documents.Xberg.BaseURL; base != "" {
-		if cfg.Documents.Docling.BaseURL != "" {
-			log.Printf("documents: both xberg and docling are configured; using xberg")
-		}
-		docConv = xberg.New(base, cfg.Documents.Xberg.Timeout.D(), cfg.Documents.Xberg.FastValue())
-	} else if base := cfg.Documents.Docling.BaseURL; base != "" {
-		docConv = docling.New(base, cfg.Documents.Docling.Timeout.D(), cfg.Documents.Docling.FastValue())
-	}
+	docConv := newDocConverter(cfg)
 	docEvents := docevents.New() // document change pushes to connected clients
 	ag := &agent.Agent{
 		Provider:            router,
@@ -377,14 +358,7 @@ func main() {
 		srv.PDFExtract = ex
 		ag.PDFPages = ex
 		defer ex.Close()
-		if m := cfg.OCRVisionModel(); m != "" {
-			if dc, ok := docConv.(*docling.Client); ok {
-				dc.SetNoTextFallback((&ocrvision.Reader{Provider: router, Model: m, Render: ex.RenderPages, Context: ocrvision.OrgContext(cfg.Server.OrgName, cfg.Server.OrgDescription)}).PDF)
-				log.Printf("documents: scanned PDFs are OCRed with vision model %s", m)
-			} else {
-				log.Printf("documents: vision_model_for_ocr needs docling as the converter; ignored")
-			}
-		}
+		useVisionOCR(cfg, docConv, router, ex)
 	}
 
 	srv.Converter = docConv
@@ -530,4 +504,52 @@ func llmModelOptions(cfg *config.Config) map[string]llm.ModelOptions {
 		out[model] = llm.ModelOptions{ReasoningEffort: o.ReasoningEffort, DropReasoning: !o.PassReasoning, DropSignatures: !o.PassSignatures}
 	}
 	return out
+}
+
+// newDocStore is the document store with the configured chunking and search
+// fusion (the server and reingest-doc must chunk alike).
+func newDocStore(cfg *config.Config, store *storage.Manager, embedder *embed.OpenAIEmbedder) *documents.Store {
+	docStore := documents.NewStore(store.Shared, embedder)
+	docStore.SetChunkConfig(documents.ChunkConfig{
+		Strategy:      cfg.Documents.Chunker,
+		SemAdjGate:    cfg.Documents.SemAdjGate,
+		MaxChunkRunes: cfg.Documents.MaxChunkRunes,
+		MinSentences:  cfg.Documents.MinSentences,
+	})
+	docStore.SetFusion(cfg.Documents.FTS5Weight, cfg.Documents.FTS5ScoreGatePct)
+	docStore.SetEmbedConcurrency(cfg.DocEmbedConcurrency())
+	return docStore
+}
+
+// newDocConverter is the optional converter for PDF/DOCX uploads — docling or
+// xberg, whichever is configured; nil when neither is. Registered even when
+// the instance is currently down: each upload retries it and falls back to
+// the built-in extractors on failure.
+func newDocConverter(cfg *config.Config) api.DocConverter {
+	if base := cfg.Documents.Xberg.BaseURL; base != "" {
+		if cfg.Documents.Docling.BaseURL != "" {
+			log.Printf("documents: both xberg and docling are configured; using xberg")
+		}
+		return xberg.New(base, cfg.Documents.Xberg.Timeout.D(), cfg.Documents.Xberg.FastValue())
+	}
+	if base := cfg.Documents.Docling.BaseURL; base != "" {
+		return docling.New(base, cfg.Documents.Docling.Timeout.D(), cfg.Documents.Docling.FastValue())
+	}
+	return nil
+}
+
+// useVisionOCR has docling read PDF pages without text with the vision model
+// (vision_model_for_ocr).
+func useVisionOCR(cfg *config.Config, conv api.DocConverter, router llm.Provider, ex *pdfextract.Extractor) {
+	m := cfg.OCRVisionModel()
+	if m == "" {
+		return
+	}
+	dc, ok := conv.(*docling.Client)
+	if !ok {
+		log.Printf("documents: vision_model_for_ocr needs docling as the converter; ignored")
+		return
+	}
+	dc.SetPageOCR((&ocrvision.Reader{Provider: router, Model: m, Render: ex.RenderPages, Context: ocrvision.OrgContext(cfg.Server.OrgName, cfg.Server.OrgDescription)}).Pages)
+	log.Printf("documents: scanned PDF pages are OCRed with vision model %s", m)
 }

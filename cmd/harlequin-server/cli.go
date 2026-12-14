@@ -48,6 +48,9 @@ func dispatchCLI(args []string) bool {
 	case "rederive-doc-memories":
 		runRederiveDocMemories(args[1:])
 		return true
+	case "reingest-doc":
+		runReingestDoc(args[1:])
+		return true
 	case "help", "-h", "--help":
 		printUsage()
 		os.Exit(0)
@@ -59,7 +62,7 @@ func dispatchCLI(args []string) bool {
 // must be the first argument (before any flags).
 func isSubcommand(name string) bool {
 	switch name {
-	case "createuser", "changepassword", "deleteuser", "listusers", "print-trajectory", "backfill-slot-keys", "reindex-vectors", "rederive-doc-memories":
+	case "createuser", "changepassword", "deleteuser", "listusers", "print-trajectory", "backfill-slot-keys", "reindex-vectors", "rederive-doc-memories", "reingest-doc":
 		return true
 	}
 	return false
@@ -97,6 +100,7 @@ Usage:
   harlequin-server backfill-slot-keys [flags]
   harlequin-server reindex-vectors [flags]
   harlequin-server rederive-doc-memories [--config path] [--delete-auto-shared] [--dry-run]
+  harlequin-server reingest-doc [--config path] (--shared | --project id | --user email) <doc id>...
   harlequin-server help
 
 Server flags:
@@ -130,6 +134,16 @@ reindex-vectors flags:
                     and re-embeds every memory, slot key and document chunk.
                     Run once after changing the embedding model or the vector
                     distance metric.
+
+reingest-doc flags:
+  --config path     server config YAML (default server.yaml)
+  --shared | --project id | --user email
+                    the library the documents are in (exactly one)
+                    re-extracts uploaded documents from their stored files with
+                    the current pipeline (e.g. scans read before page OCR) and
+                    replaces their text in place, keeping ids and citations;
+                    rewrites the description; runs the memory bridge for a
+                    document with no derived memories yet. Ids as "42" or "p.42".
 
 print-trajectory flags:
   --verbose, -v     include token/thinking delta events

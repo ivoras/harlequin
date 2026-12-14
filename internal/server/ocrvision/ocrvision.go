@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/ivoras/harlequin/internal/server/llm"
 )
@@ -19,18 +18,18 @@ const (
 	dpi         = 150
 	concurrency = 3
 	pageTimeout = 2 * time.Minute
-	// MaxPages bounds cost: shortcut: pages beyond this are not read; raise or
-	// make configurable if long scanned documents matter.
+	// MaxPages bounds cost: shortcut: only this many pages of a document are
+	// read; raise or make configurable if long scanned documents matter.
 	MaxPages = 30
-	prompt   = "Transcribe all text on this page exactly as printed (OCR). Keep the reading order and line breaks. Output only the text, no commentary."
+	prompt   = "Transcribe all text on this page exactly as printed (OCR). Keep the reading order and line breaks. Output only the text, no commentary; if the page has no text, output nothing."
 )
 
-// Reader OCRs PDFs through Model on Provider. Render rasterises pages to JPEG
-// (pdfextract.Extractor.RenderPages).
+// Reader OCRs PDF pages through Model on Provider. Render rasterises the given
+// 0-based pages to JPEG (pdfextract.Extractor.RenderPages).
 type Reader struct {
 	Provider llm.Provider
 	Model    string
-	Render   func(data []byte, dpi, maxPages int) ([][]byte, int, error)
+	Render   func(data []byte, dpi int, pages []int) ([][]byte, error)
 	// Context is prepended to the prompt (see OrgContext); may be empty.
 	Context string
 }
@@ -45,14 +44,14 @@ func OrgContext(orgName, description string) string {
 	return fmt.Sprintf("Organisation: %s. %s", strings.TrimSpace(orgName), description)
 }
 
-// PDF returns the transcribed text and the rune offset where each page starts.
-func (r *Reader) PDF(ctx context.Context, filename string, data []byte) (string, []int, error) {
-	imgs, total, err := r.Render(data, dpi, MaxPages)
+// Pages transcribes the given 0-based pages, returning one text per page read
+// (a blank page reads as ""). Only the first MaxPages of them are read, so the
+// result may be shorter than pages.
+func (r *Reader) Pages(ctx context.Context, filename string, data []byte, pages []int) ([]string, error) {
+	pages = pages[:min(len(pages), MaxPages)]
+	imgs, err := r.Render(data, dpi, pages)
 	if err != nil {
-		return "", nil, err
-	}
-	if len(imgs) == 0 {
-		return "", nil, fmt.Errorf("ocrvision: no pages")
+		return nil, err
 	}
 	texts := make([]string, len(imgs))
 	errs := make([]error, len(imgs))
@@ -69,30 +68,14 @@ func (r *Reader) PDF(ctx context.Context, filename string, data []byte) (string,
 	wg.Wait()
 	for i, e := range errs {
 		if e != nil {
-			return "", nil, fmt.Errorf("ocrvision: page %d of %q: %w", i+1, filename, e)
+			return nil, fmt.Errorf("ocrvision: page %d of %q: %w", pages[i]+1, filename, e)
 		}
 	}
-	var sb strings.Builder
-	var starts []int
-	off := 0
-	for i, t := range texts {
-		if i > 0 {
-			sb.WriteString("\n\n")
-			off += 2
-		}
-		starts = append(starts, off)
-		sb.WriteString(t)
-		off += utf8.RuneCountInString(t)
-	}
-	if strings.TrimSpace(sb.String()) == "" {
-		return "", nil, fmt.Errorf("ocrvision: model returned no text")
-	}
-	_ = total // pages beyond MaxPages are dropped silently by Render
-	return sb.String(), starts, nil
+	return texts, nil
 }
 
 func (r *Reader) page(ctx context.Context, jpg []byte) (string, error) {
-	// Reasoning models can loop on a page; a failed page fails the document so
+	// Reasoning models can loop on a page; a failed page fails the call so
 	// docling's OCR takes over.
 	ctx, cancel := context.WithTimeout(ctx, pageTimeout)
 	defer cancel()

@@ -40,32 +40,9 @@ func runRederiveDocMemories(args []string) {
 		printUsage()
 		os.Exit(2)
 	}
-	cfg, err := config.Load(f.config)
-	if err != nil {
-		log.Fatalf("config: %v", err)
-	}
-	store, err := storage.New(cfg.DataDir, cfg.DBPath, cfg.Embeddings.Dim)
-	if err != nil {
-		log.Fatalf("storage: %v", err)
-	}
+	_, store, ag, _ := cliAgent(f.config)
 	defer store.Close()
-	embedder := embed.New(cfg.Embeddings.BaseURL, cfg.Embeddings.APIKey, cfg.Embeddings.Model, cfg.Embeddings.Dim, cfg.Embeddings.QueryPrefix, cfg.Embeddings.DocPrefix)
-	rec := cliRecorder(cfg, store) // embeddings and LLM calls are billed to the provider key: record them
-	embedder.SetUsageFunc(embedderUsage(rec))
-	providers := map[string]*llm.OpenAICompatible{}
-	for _, p := range cfg.Providers {
-		prov := llm.NewOpenAICompatible(p.Name, p.BaseURL, p.APIKey, p.Model)
-		prov.SetModelOptions(llmModelOptions(cfg))
-		providers[p.Name] = prov
-	}
-	router := llm.NewRoutingProvider(providers, cfg.Routing.DefaultProvider, cfg.Routing.FallbackOrder, cfg.Routing.ModelRules, nil, rec)
-	router.SetFallbackModel(cfg.Routing.FallbackModel)
-	mem := memory.NewStore(store.Shared, embedder)
-	if cfg.Memory.ConflictCheckEnabled() {
-		mem.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
-	}
-	docs := documents.NewStore(store.Shared, embedder)
-	ag := &agent.Agent{Provider: router, BackgroundModel: cfg.AuxModel, Storage: store, Memory: mem, Docs: docs, MemDefaultTTL: cfg.Memory.DefaultTTL.D()}
+	mem, docs := ag.Memory, ag.Docs
 	ctx := context.Background()
 
 	// A user to act as where a document does not say who added it.
@@ -185,4 +162,37 @@ func runRederiveDocMemories(args []string) {
 		return
 	}
 	fmt.Printf("done: %d document(s) processed\n", total)
+}
+
+// cliAgent loads the config and builds what the document commands share:
+// storage, and an agent whose model and embedding calls are recorded as usage
+// (cliRecorder) and whose document store chunks like the server's. The
+// router is returned for callers that need it directly.
+func cliAgent(configPath string) (*config.Config, *storage.Manager, *agent.Agent, llm.Provider) {
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+	store, err := storage.New(cfg.DataDir, cfg.DBPath, cfg.Embeddings.Dim)
+	if err != nil {
+		log.Fatalf("storage: %v", err)
+	}
+	embedder := embed.New(cfg.Embeddings.BaseURL, cfg.Embeddings.APIKey, cfg.Embeddings.Model, cfg.Embeddings.Dim, cfg.Embeddings.QueryPrefix, cfg.Embeddings.DocPrefix)
+	rec := cliRecorder(cfg, store) // embeddings and LLM calls are billed to the provider key: record them
+	embedder.SetUsageFunc(embedderUsage(rec))
+	providers := map[string]*llm.OpenAICompatible{}
+	for _, p := range cfg.Providers {
+		prov := llm.NewOpenAICompatible(p.Name, p.BaseURL, p.APIKey, p.Model)
+		prov.SetModelOptions(llmModelOptions(cfg))
+		providers[p.Name] = prov
+	}
+	router := llm.NewRoutingProvider(providers, cfg.Routing.DefaultProvider, cfg.Routing.FallbackOrder, cfg.Routing.ModelRules, nil, rec)
+	router.SetFallbackModel(cfg.Routing.FallbackModel)
+	mem := memory.NewStore(store.Shared, embedder)
+	if cfg.Memory.ConflictCheckEnabled() {
+		mem.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
+	}
+	ag := &agent.Agent{Provider: router, BackgroundModel: cfg.AuxModel, Storage: store, Memory: mem,
+		Docs: newDocStore(cfg, store, embedder), MemDefaultTTL: cfg.Memory.DefaultTTL.D(), OrgLanguage: cfg.Server.OrgLanguage}
+	return cfg, store, ag, router
 }

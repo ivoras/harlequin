@@ -58,9 +58,9 @@ type Config struct {
 	// changing one name. When empty, the legacy top-level Providers/Routing/
 	// Embeddings below are used as-is.
 	ModelSuite string `yaml:"model_suite"`
-	// VisionModelForOCR: when a PDF has no text in docling's fast mode, OCR it
-	// with the suite's `vision` model instead of docling's own OCR (which stays
-	// the fallback if the vision model fails). Default false.
+	// VisionModelForOCR: OCR the PDF pages that have (almost) no text in
+	// docling's fast mode with the suite's `vision` model instead of docling's
+	// own OCR (which stays the fallback if the vision model fails). Default false.
 	VisionModelForOCR   bool                    `yaml:"vision_model_for_ocr"`
 	ModelSuites         map[string]ModelSuite   `yaml:"model_suites"`
 	Providers           []ProviderConfig        `yaml:"-"` // built from the active model suite
