@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -227,21 +228,8 @@ func (m *Manager) OpenProjectReadOnly(ctx context.Context, projectID int64) (*sq
 // EachProject opens every project's database in turn and invokes fn (cross-project
 // maintenance). Errors from fn stop the iteration.
 func (m *Manager) EachProject(ctx context.Context, fn func(projectID int64, projDB *sql.DB) error) error {
-	rows, err := m.System.QueryContext(ctx, `SELECT id FROM projects ORDER BY id`)
+	ids, err := m.listIDs(ctx, `SELECT id FROM projects ORDER BY id`)
 	if err != nil {
-		return err
-	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, id := range ids {
@@ -256,21 +244,8 @@ func (m *Manager) EachProject(ctx context.Context, fn func(projectID int64, proj
 // guaranteed) and invokes fn. Used for cross-user maintenance and admin
 // aggregation. Errors from fn stop the iteration.
 func (m *Manager) EachUser(ctx context.Context, fn func(userID int64, userDB *sql.DB) error) error {
-	rows, err := m.System.QueryContext(ctx, `SELECT id FROM users ORDER BY id`)
+	ids, err := m.listIDs(ctx, `SELECT id FROM users ORDER BY id`)
 	if err != nil {
-		return err
-	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return err
-		}
-		ids = append(ids, id)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	for _, id := range ids {
@@ -281,4 +256,57 @@ func (m *Manager) EachUser(ctx context.Context, fn func(userID int64, userDB *sq
 		}
 	}
 	return nil
+}
+
+// MigrateAll brings every user and project database up to date (the first open
+// per process migrates). Unlike EachUser/EachProject it logs each failure and
+// carries on, so one broken database neither hides nor blocks the others and
+// surfaces at startup rather than in its owner's next request. Returns the
+// failures (each also logged).
+func (m *Manager) MigrateAll(ctx context.Context) []string {
+	var failed []string
+	fail := func(s string) {
+		log.Printf("migrate: %s", s)
+		failed = append(failed, s)
+	}
+	for _, tier := range []struct {
+		query, name string
+		open        func(int64) (*sql.DB, error)
+	}{
+		{`SELECT id FROM users ORDER BY id`, "users", m.openUser},
+		{`SELECT id FROM projects ORDER BY id`, "projects", m.openProject},
+	} {
+		ids, err := m.listIDs(ctx, tier.query)
+		if err != nil {
+			fail(fmt.Sprintf("listing %s: %v", tier.name, err))
+			continue
+		}
+		for _, id := range ids {
+			d, err := tier.open(id)
+			if err != nil {
+				fail(err.Error())
+				continue
+			}
+			d.Close()
+		}
+	}
+	return failed
+}
+
+// listIDs returns the ids a system-db query yields.
+func (m *Manager) listIDs(ctx context.Context, query string) ([]int64, error) {
+	rows, err := m.System.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

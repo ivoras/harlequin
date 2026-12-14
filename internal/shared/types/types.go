@@ -273,6 +273,10 @@ const NotifyKindSessionTitle = "session-title"
 // /alert command). Shown in the client alert box like any passive notification.
 const NotifyKindAlert = "alert"
 
+// NotifyKindMigrationFailed is the owners' alert that user/project databases
+// failed to migrate at startup (replaced at every startup, cleared when none fail).
+const NotifyKindMigrationFailed = "migration-failed"
+
 // NotifyKindProjectInvitePrefix prefixes a project invitation alert; the full
 // kind "project-invite:<inviteID>" lets clients offer Accept/Decline on the
 // alert, and the server dismisses it once the invite is answered anywhere.

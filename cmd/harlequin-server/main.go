@@ -182,6 +182,13 @@ func main() {
 	if err := skillMgr.Seed(context.Background()); err != nil {
 		log.Fatalf("seed skills: %v", err)
 	}
+	// Every user and project database is migrated now, not on first use; owners
+	// are alerted about any that fail.
+	failedMigrations := store.MigrateAll(context.Background())
+	if len(failedMigrations) > 0 {
+		log.Printf("migrate: %d user/project database(s) failed, see above; they are retried on next use", len(failedMigrations))
+	}
+	syncMigrationAlert(context.Background(), store, notify.NewStore(), failedMigrations)
 	// Heal description columns left empty by the skill_overrides back-fill
 	// migration (listings read the column, not the SKILL.md frontmatter).
 	if err := skills.RepairDescriptions(context.Background(), store.Shared); err != nil {
