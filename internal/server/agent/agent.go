@@ -137,7 +137,7 @@ type Agent struct {
 	// Word converts create_word's documents; nil when LibreOffice or bubblewrap
 	// is not installed (the tool then explains that instead of working).
 	Word *mdword.Renderer
-	// CompactThreshold (tokens; 0 = off) and CompactKeep configure tier-1 context
+	// CompactThreshold (tokens; 0 = off) and CompactKeep configure context
 	// compaction in the step loop (see compactHistory).
 	CompactThreshold, CompactKeep int
 	// SkillToolsUpfront offers skill tools before their skill is loaded
@@ -381,17 +381,18 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 			return "", ctx.Err()
 		}
 
-		// Tier-1 context compaction: old tool results are stubbed in the request
-		// once it is over budget. msgs itself stays whole (as does the stored
+		// Context compaction: old tool results are stubbed (and earlier turns'
+		// reasoning and long call arguments trimmed) in the request once it is
+		// over budget. msgs itself stays whole (as does the stored
 		// session): the stubs are re-derived from it every step, which is what
 		// keeps them identical from one step and turn to the next.
 		reqMsgs, reqTools := msgs, toolDefs
 		if thr := a.compactThreshold(turnContextMax); thr > 0 {
 			var st compactStats
-			if reqMsgs, st = compactHistory(msgs, toolDefs, thr, a.CompactKeep); st.Elided > 0 {
-				log.Printf("agent: session %d step %d compacted context: %d old tool results elided (%d in all), ~%d -> ~%d tokens", sessionID, step, st.Elided, st.Total, st.TokensBefore, st.TokensAfter)
+			if reqMsgs, st = compactHistory(msgs, toolDefs, thr, a.CompactKeep); st.Elided+st.Trimmed > 0 {
+				log.Printf("agent: session %d step %d compacted context: %d old tool results elided, %d earlier-turn calls trimmed (%d in all), ~%d -> ~%d tokens", sessionID, step, st.Elided, st.Trimmed, st.Total, st.TokensBefore, st.TokensAfter)
 				a.logEvent(ctx, rc, sessionlog.TypeContextCompacted, map[string]any{
-					"elided": st.Elided, "elided_total": st.Total, "chars_freed": st.CharsFreed,
+					"elided": st.Elided, "trimmed": st.Trimmed, "elided_total": st.Total, "chars_freed": st.CharsFreed,
 					"tokens_before": st.TokensBefore, "tokens_after": st.TokensAfter, "threshold": thr,
 				})
 			}

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -73,37 +74,103 @@ func TestCompactHistory(t *testing.T) {
 // The replay is what keeps the prompt prefix cacheable: compacting a longer
 // history (a later step, or a later turn that reloaded the full results) makes
 // the same decisions for the part already sent, and adds stubs only now and
-// then (hysteresis), not at every request.
+// then (hysteresis), not at every request: also when the target is out of
+// reach, where each change must free at least a tenth of the threshold.
 func TestCompactHistoryIsStableAsTheConversationGrows(t *testing.T) {
-	msgs := history(60, 8000) // 60 steps, ~2k tokens each
-	var prev []llm.Message
-	requests, changed := 0, 0
-	for end := 2; end <= len(msgs); end += 2 { // each request: history up to a tool result
-		out, st := compactHistory(msgs[:end], nil, 12000, 3)
-		requests++
-		rewrote := false
-		for i, m := range prev {
-			if m.Content != out[i].Content {
-				if stubbed(m) || !stubbed(out[i]) {
-					t.Fatalf("request ending at %d rewrote message %d other than by stubbing it", end, i)
+	outOfReach := history(60, 1000) // ~250 tokens a step, behind a prompt bigger than the threshold
+	outOfReach[1].Content = strings.Repeat("u", 60000)
+	for _, tc := range []struct {
+		name       string
+		msgs       []llm.Message
+		maxSize    int // 0: unbounded
+		maxChanged int // per this many requests
+	}{
+		// ~2k tokens/step against 4.8k of slack: a new cut-off every 2-3 steps.
+		{"target reachable", history(60, 8000), 12000 + 2100, 2},
+		// A stub frees ~225 tokens; changing the prefix for each would miss the
+		// cache at every step.
+		{"target out of reach", outOfReach, 0, 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var prev []llm.Message
+			requests, changed := 0, 0
+			for end := 2; end <= len(tc.msgs); end += 2 { // each request: history up to a tool result
+				out, st := compactHistory(tc.msgs[:end], nil, 12000, 3)
+				requests++
+				rewrote := false
+				for i, m := range prev {
+					if m.Content != out[i].Content {
+						if stubbed(m) || !stubbed(out[i]) {
+							t.Fatalf("request ending at %d rewrote message %d other than by stubbing it", end, i)
+						}
+						rewrote = true
+					}
 				}
-				rewrote = true
+				if rewrote != (st.Elided > 0) {
+					t.Fatalf("request ending at %d: prefix changed=%v but stats say %+v", end, rewrote, st)
+				}
+				if rewrote {
+					changed++
+					if st.TokensAfter > 12000*6/10 && st.TokensBefore-st.TokensAfter < 1200 {
+						t.Fatalf("request ending at %d changed the prefix to free only %+v", end, st)
+					}
+				}
+				if size := llm.EstimateMessagesTokens(out, nil); tc.maxSize > 0 && size > tc.maxSize {
+					t.Fatalf("request ending at %d is ~%d tokens (threshold 12000)", end, size)
+				}
+				prev = out
 			}
-		}
-		if rewrote != (st.Elided > 0) {
-			t.Fatalf("request ending at %d: prefix changed=%v but stats say %+v", end, rewrote, st)
-		}
-		if rewrote {
-			changed++
-		}
-		if size := llm.EstimateMessagesTokens(out, nil); size > 12000+2100 {
-			t.Fatalf("request ending at %d is ~%d tokens (threshold 12000)", end, size)
-		}
-		prev = out
+			if changed == 0 || changed > requests/tc.maxChanged {
+				t.Fatalf("prefix changed in %d of %d requests", changed, requests)
+			}
+		})
 	}
-	// ~2k tokens/step against 4.8k of slack: a new cut-off every 2-3 steps.
-	if changed == 0 || changed > requests/2 {
-		t.Fatalf("prefix changed in %d of %d requests", changed, requests)
+}
+
+// When stubbing results is not enough, assistant messages of earlier turns lose
+// their reasoning, signatures and long arguments (still valid JSON, same call
+// ids); the current turn's stay whole.
+func TestCompactHistoryTrimsEarlierTurns(t *testing.T) {
+	big := strings.Repeat("r", 8000)
+	args := `{"code":"` + strings.Repeat("a", 4000) + `"}`
+	sig := json.RawMessage(`{"google":{"thought_signature":"` + strings.Repeat("s", 2000) + `"}}`)
+	turn := func(msgs []llm.Message, prompt string, steps int) []llm.Message {
+		msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: prompt})
+		for i := range steps {
+			id := fmt.Sprintf("%s%d", prompt, i)
+			msgs = append(msgs,
+				llm.Message{Role: llm.RoleAssistant, ReasoningContent: big, ToolCalls: []llm.ToolCall{{ID: id, Function: llm.FunctionCall{Name: "run_js", Arguments: args}, ExtraContent: sig}}},
+				llm.Message{Role: llm.RoleTool, ToolCallID: id, Name: "run_js", Content: "ok"}) // too small to stub
+		}
+		return msgs
+	}
+	msgs := turn(turn([]llm.Message{{Role: llm.RoleSystem, Content: "sys"}}, "a", 4), "b", 2)
+	current := len(msgs) - 4 // the second turn's two steps
+	out, st := compactHistory(msgs, nil, 12000, 0)
+	if st.Trimmed == 0 || st.Elided != 0 {
+		t.Fatalf("stats %+v", st)
+	}
+	if msgs[2].ReasoningContent != big {
+		t.Fatal("input slice was modified")
+	}
+	for i, m := range out {
+		if m.Role != llm.RoleAssistant {
+			continue
+		}
+		tc := m.ToolCalls[0]
+		if tc.ID != msgs[i].ToolCalls[0].ID || !json.Valid([]byte(tc.Function.Arguments)) {
+			t.Fatalf("message %d: call %+v", i, tc)
+		}
+		trimmed := m.ReasoningContent == "" && tc.ExtraContent == nil && len(tc.Function.Arguments) < compactMinChars
+		if i >= current && (m.ReasoningContent != big || tc.Function.Arguments != args || tc.ExtraContent == nil) {
+			t.Fatalf("message %d of the current turn was trimmed", i)
+		}
+		if i == 2 && !trimmed { // the oldest goes first
+			t.Fatalf("oldest call kept %+v", m)
+		}
+	}
+	if _, st2 := compactHistory(out, nil, 12000, 0); st2.Total != 0 {
+		t.Fatalf("second pass trimmed %d more", st2.Total)
 	}
 }
 

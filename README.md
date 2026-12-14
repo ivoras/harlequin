@@ -35,7 +35,8 @@ It's perfectly capable of playing nicely with specific requirements such as EU-b
   agent is busy queue up. Sessions are auto-titled, exportable, clearable, and can be
   rewound to any earlier message. Users see the same real-time LLM stream/chat when
   connected with multiple clients. Long conversations are compacted automatically
-  (old, large tool results are stubbed) to keep cost down. Users pick the chat
+  (old, large tool results are stubbed, then earlier turns' reasoning and long
+  tool-call arguments are trimmed) to keep cost down. Users pick the chat
   model's reasoning effort (low / medium / high) per message; the choice is
   remembered, and each turn records the effort it ran at.
 - **Layered memory** — personal / shared (org) / project [scopes](docs/SCOPES.md) with structured

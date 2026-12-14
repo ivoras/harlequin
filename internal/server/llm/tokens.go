@@ -33,6 +33,7 @@ func EstimateMessageTokens(m Message) int {
 		n += 4
 		n += estimateTextTokens(tc.Function.Name)
 		n += estimateTextTokens(tc.Function.Arguments)
+		n += estimateTextTokens(string(tc.ExtraContent)) // signatures are sent too
 	}
 	return n
 }
