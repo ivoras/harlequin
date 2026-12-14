@@ -18,8 +18,9 @@
 //   - Other lines (paragraphs, lists) are not part of any sheet and are counted
 //     in Stats.Ignored.
 //
-// Written with the standard library only: a minimal SpreadsheetML package
-// (inline strings, one bold style, column widths), no shared strings.
+// The workbook is written directly: a minimal SpreadsheetML package (inline
+// strings, one bold style, column widths), no shared strings. A Style is then
+// applied with excelize.
 package mdxlsx
 
 import (
@@ -29,9 +30,15 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/xuri/excelize/v2"
+
+	"github.com/ivoras/harlequin/internal/server/xlsxstyle"
 )
 
 // Sheet is one worksheet: its name and its tables in order (rows of cells).
@@ -43,7 +50,8 @@ type Sheet struct {
 // Stats summarises a conversion for the caller's result message.
 type Stats struct {
 	Sheets, Tables, Rows int
-	Ignored              int // non-table, non-heading lines
+	Ignored              int      // non-table, non-heading lines
+	Unmatched            []string // style columns/highlights that matched nothing
 }
 
 const (
@@ -148,9 +156,10 @@ func isSeparator(cells []string) bool {
 	return len(cells) > 0
 }
 
-// Convert parses md and builds the workbook. It fails if there is no table, or
-// if a table has a header row but no data rows.
-func Convert(md string) ([]byte, Stats, error) {
+// Convert parses md and builds the workbook, formatted by style when it is not
+// nil. It fails if there is no table, or if a table has a header row but no
+// data rows.
+func Convert(md string, style *xlsxstyle.Style) ([]byte, Stats, error) {
 	sheets, st := Parse(md)
 	if st.Tables == 0 {
 		return nil, st, errors.New("no Markdown table found (rows must start with |)")
@@ -170,7 +179,152 @@ func Convert(md string) ([]byte, Stats, error) {
 		}
 	}
 	data, err := Write(sheets)
+	if err != nil || style == nil {
+		return data, st, err
+	}
+	data, st.Unmatched, err = applyStyle(data, sheets, style)
 	return data, st, err
+}
+
+// applyStyle formats the written workbook. Each cell's format is worked out
+// first (whole table, then its column, header row, highlighted row, each over
+// the last) and applied once: excelize cannot read colours back from a
+// workbook without a theme, so formats must not be merged in the file.
+// It returns the column keys and highlight texts that matched nothing.
+func applyStyle(data []byte, sheets []Sheet, s *xlsxstyle.Style) ([]byte, []string, error) {
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	if s.Font != "" {
+		if err := f.SetDefaultFont(s.Font); err != nil { // empty and newly typed cells
+			return nil, nil, err
+		}
+	}
+	a := xlsxstyle.New(f)
+	used := map[string]bool{}
+	names := f.GetSheetList()
+	for si, sh := range sheets {
+		name := names[si]
+		widths := map[int]any{}
+		r := 1
+		for _, tb := range sh.Tables {
+			w := 0
+			for _, row := range tb {
+				w = max(w, len(row))
+			}
+			cells := make([][]xlsxstyle.Format, len(tb))
+			for i := range cells {
+				cells[i] = make([]xlsxstyle.Format, w)
+				for c := range cells[i] {
+					cells[i][c] = s.Format
+				}
+			}
+			over := func(i, c1, c2 int, fm xlsxstyle.Format) {
+				for c := c1; c <= c2; c++ {
+					cells[i][c-1] = fm.Over(cells[i][c-1])
+				}
+			}
+			for _, col := range s.Columns {
+				key, fm := col.Column, col.Format
+				c1, c2 := 0, 0
+				for ci, h := range tb[0] {
+					if strings.EqualFold(strings.TrimSpace(h), strings.TrimSpace(key)) {
+						c1, c2 = ci+1, ci+1
+					}
+				}
+				if c1 == 0 {
+					c1, c2 = columnSpan(key)
+					c2 = min(c2, w)
+				}
+				if c1 == 0 || c1 > c2 {
+					continue
+				}
+				used["columns:"+key] = true
+				for i := 1; i < len(tb); i++ {
+					over(i, c1, c2, fm)
+				}
+				if fm.Width != nil {
+					for c := c1; c <= c2; c++ {
+						widths[c] = fm.Width
+					}
+				}
+			}
+			if s.Header != nil {
+				over(0, 1, w, *s.Header)
+			}
+			for _, h := range s.Highlight {
+				needle := strings.ToLower(h.Contains)
+				for i := 1; i < len(tb); i++ {
+					if slices.ContainsFunc(tb[i], func(v string) bool { return strings.Contains(strings.ToLower(v), needle) }) {
+						used["highlight:"+h.Contains] = true
+						over(i, 1, w, h.Format)
+					}
+				}
+			}
+			for i, row := range cells {
+				for c, fm := range row {
+					fm.Width = nil
+					if err := a.Range(name, c+1, r+i, c+1, r+i, fm); err != nil {
+						return nil, nil, fmt.Errorf("formatting sheet %q: %w", name, err)
+					}
+				}
+			}
+			r += len(tb) + 1
+		}
+		if s.Width != nil {
+			if err := a.Range(name, 1, 1, sheetWidth(sh), 0, xlsxstyle.Format{Width: s.Width, FontSize: s.FontSize}); err != nil {
+				return nil, nil, err
+			}
+		}
+		for c, wd := range widths {
+			if err := a.Range(name, c, 1, c, 0, xlsxstyle.Format{Width: wd, FontSize: s.FontSize}); err != nil {
+				return nil, nil, err
+			}
+		}
+	}
+	var unmatched []string
+	for _, col := range s.Columns {
+		if !used["columns:"+col.Column] {
+			unmatched = append(unmatched, fmt.Sprintf("column %q", col.Column))
+		}
+	}
+	for _, h := range s.Highlight {
+		if !used["highlight:"+h.Contains] {
+			unmatched = append(unmatched, fmt.Sprintf("highlight %q", h.Contains))
+		}
+	}
+	sort.Strings(unmatched)
+	buf, err := f.WriteToBuffer()
+	if err != nil {
+		return nil, nil, err
+	}
+	return buf.Bytes(), unmatched, nil
+}
+
+func sheetWidth(sh Sheet) int {
+	n := 1
+	for _, tb := range sh.Tables {
+		for _, row := range tb {
+			n = max(n, len(row))
+		}
+	}
+	return n
+}
+
+// columnSpan reads "C" or "C:E" as 1-based columns; 0, 0 if it is neither.
+func columnSpan(key string) (int, int) {
+	a, b, ok := strings.Cut(strings.ToUpper(strings.TrimSpace(key)), ":")
+	if !ok {
+		b = a
+	}
+	c1, err1 := excelize.ColumnNameToNumber(a)
+	c2, err2 := excelize.ColumnNameToNumber(b)
+	if err1 != nil || err2 != nil || len(a) > 3 || len(b) > 3 {
+		return 0, 0
+	}
+	return c1, c2
 }
 
 // Write builds an .xlsx from sheets. Sheet names are made valid and unique.

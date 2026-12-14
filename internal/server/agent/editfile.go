@@ -35,7 +35,7 @@ func editArgsSchema(target map[string]any) map[string]any {
 	return map[string]any{"type": "object", "properties": props}
 }
 
-const editOpsHelp = `Give exactly ONE of these five operations per call. (1) REPLACE: old_string + new_string. The old_string must occur once in the text (or set replace_all). Copy it exactly and include enough surrounding text. An empty new_string deletes it. (2) PATCH: diff, a unified diff. Best for several changes at once. (3) APPEND: append, text you write, added at the end. (4) APPEND FROM: append_source, a list of documents and/or sandbox files whose whole text is added at the end. The text does not pass through you, so any length works; a PDF, Word or Excel source is read as its Markdown text; sources are not changed. (5) INSERT: insert + one of after or before. The after/before text is a passage you quote exactly from the document; it must occur once. Example: insert "New paragraph." after "Payment is due in 30 days." The new text becomes its own paragraph next to the one that holds the passage. A single table row ("| a | b |") or list item ("- text") quoted next to a row or item of the same kind is added on the next line, so adding rows and items works. For an uploaded Excel file edit_doc also has (6) CELLS: cells sets cells by address. The edit is all-or-nothing: on any error nothing is changed and the message says what to fix.`
+const editOpsHelp = `Give exactly ONE of these five operations per call. (1) REPLACE: old_string + new_string. The old_string must occur once in the text (or set replace_all). Copy it exactly and include enough surrounding text. An empty new_string deletes it. (2) PATCH: diff, a unified diff. Best for several changes at once. (3) APPEND: append, text you write, added at the end. (4) APPEND FROM: append_source, a list of documents and/or sandbox files whose whole text is added at the end. The text does not pass through you, so any length works; a PDF, Word or Excel source is read as its Markdown text; sources are not changed. (5) INSERT: insert + one of after or before. The after/before text is a passage you quote exactly from the document; it must occur once. Example: insert "New paragraph." after "Payment is due in 30 days." The new text becomes its own paragraph next to the one that holds the passage. A single table row ("| a | b |") or list item ("- text") quoted next to a row or item of the same kind is added on the next line, so adding rows and items works. For an uploaded Excel file edit_doc also has (6) CELLS: cells sets cells by address, and (7) FORMAT: format sets fonts, colours, number formats and widths of cell ranges. For a workbook made by create_excel it has (8) STYLE: style changes its formatting. The edit is all-or-nothing: on any error nothing is changed and the message says what to fix.`
 
 // editFile is edit_doc on a file (tmp://, storage://, a bare path, skill://).
 // append and append_source create a missing sandbox file, or a new file of an
@@ -113,21 +113,24 @@ type docEdit struct {
 }
 
 // editOpArgs are the arguments that make up an edit operation (undo excludes them).
-var editOpArgs = []string{"old_string", "new_string", "diff", "append", "append_source", "insert", "after", "before", "cells"}
+var editOpArgs = []string{"old_string", "new_string", "diff", "append", "append_source", "insert", "after", "before", "cells", "format", "style"}
 
 // editDocEntry registers edit_doc: apply an edit to a saved corpus document.
 func (a *Agent) editDocEntry() toolEntry {
 	schema := editArgsSchema(map[string]any{
-		"doc":     map[string]any{"type": "string", "description": "Scoped document id, e.g. \"u.12\", \"s.3\" or \"p.7\" (resolve with list_documents); or a file: tmp://notes.md, storage://notes.md, skill://<skill>/SKILL.md"},
-		"cells":   map[string]any{"type": "object", "description": `Uploaded Excel only: set cells. An object from cell address to value, e.g. {"October!B2": 1700, "C2": "=B2*0.73", "D2": "paid"}. A number sets a number, text starting with = a formula, other text text; null clears the cell.`},
-		"sheet":   map[string]any{"type": "string", "description": "Uploaded Excel only: the sheet for cells addresses without a sheet name, and for append, insert and replace. Not needed when the workbook has one sheet."},
+		"doc":   map[string]any{"type": "string", "description": "Scoped document id, e.g. \"u.12\", \"s.3\" or \"p.7\" (resolve with list_documents); or a file: tmp://notes.md, storage://notes.md, skill://<skill>/SKILL.md"},
+		"cells": map[string]any{"type": "object", "description": `Uploaded Excel only: set cells. An object from cell address to value, e.g. {"October!B2": 1700, "C2": "=B2*0.73", "D2": "paid"}. A number sets a number, text starting with = a formula, other text text; null clears the cell.`},
+		"format": map[string]any{"type": "array", "items": formatSchema("range", `The cells: a cell ("B2"), a block ("A1:H1"), columns ("C:C", "C:E") or rows ("5:5"), optionally with "Sheet!".`),
+			"description": `Uploaded Excel only: format cells (values are not changed). A list of ranges, each with the formatting to set: [{"range": "A1:H1", "bold": true, "fill": "#2F5597", "color": "#FFFFFF"}, {"range": "A7:H7", "fill": "#FFFF00"}, {"range": "C:C", "number_format": "#,##0.00", "width": "auto"}]. Only what you give changes; the cells keep their other formatting.`},
+		"style":   map[string]any{"type": "object", "properties": styleProps(), "description": `Workbook made by create_excel only: change its formatting (the create_excel style). Merged into the current style: give only what changes, e.g. {"header": {"fill": "#00B050"}} or {"highlight": [{"contains": "INV-7", "fill": "#FFFF00"}]} (adds that row, keeps the other highlights). columns/highlight entries with the same column/contains change that entry; an entry with only column/contains removes it; null removes a top-level key. The result shows the whole style now in force.`},
+		"sheet":   map[string]any{"type": "string", "description": "Uploaded Excel only: the sheet for cells addresses and format ranges without a sheet name, and for append, insert and replace. Not needed when the workbook has one sheet."},
 		"undo":    map[string]any{"type": "boolean", "description": "Set true (with doc only, no other argument) to restore the version before the last edit. Only one step back is kept."},
 		"save_as": map[string]any{"type": "string", "description": "Leave the document unchanged and save the edited result as a NEW document with this title. Omit to edit in place."},
 		"scope":   map[string]any{"type": "string", "enum": []string{"personal", "project", "shared"}, "description": "With save_as: where the new document goes (default: the project in a project session, else personal). For a skill:// file: whose copy of the skill is changed (default personal)."},
 	})
 	schema["required"] = []string{"doc"}
 	return toolEntry{
-		def: fnTool("edit_doc", `Edit a saved document in place, keeping its id, title and scope. Use it when the user asks to change a document: fix a passage, add a paragraph, add text at the end, or append other documents. Works on: text/Markdown documents (save_doc, or uploaded .md/.txt); documents made with create_pdf, create_word or create_excel (their file is rebuilt from the edited Markdown); and uploaded Word (.docx) files, which are edited inside the original file so fonts, styles, headers and layout stay (replace, insert, append and append_source work; diff does not). For a Word file quote passages as read_doc shows them. A passage must lie in one paragraph. insert next to a table cell adds a paragraph in that cell; insert "| a | b |" next to a table row adds a row. Uploaded Excel (.xlsx) files are edited in place too, keeping formatting and formulas: FIRST call read_doc with cells true to see sheet names and cell addresses, then use cells (set cells, e.g. {"October!B2": 1700}), append (table rows "| a | b |" after the last row), insert (table rows after or before "row 5" or a quoted row) or replace (text and formulas only); diff does not work. Use the sheet argument when the workbook has several sheets. Uploaded PDF files cannot be edited as text (their pages are fixed); to mark one up use edit_pdf. `+editOpsHelp+` To go back one step: edit_doc with doc and undo true (this also undoes an edit_pdf). To keep the original and get the edited result as a NEW document, give save_as (a title); the original is then not changed. FILES: doc may also be a file — tmp://notes.md or storage://notes.md in your sandbox (a bare path means tmp://; append and append_source create the file), or skill://<skill>/<path>, a file of a skill (read_doc it first; scope says whose copy is written, default personal, which makes a personal copy of a shared skill — only when the user asks to change the skill). Building a long text in a file (append section by section, or append_source to combine documents) and then save_doc(source="tmp://…") is how to make a long document. A saved document is re-indexed afterwards, so search_docs sees the new text. Unchanged passages keep their chunk ids, so citations to them stay valid. Edit only when the user asked you to change that document.`, schema),
+		def: fnTool("edit_doc", `Edit a saved document in place, keeping its id, title and scope. Use it when the user asks to change a document: fix a passage, add a paragraph, add text at the end, or append other documents. Works on: text/Markdown documents (save_doc, or uploaded .md/.txt); documents made with create_pdf, create_word or create_excel (their file is rebuilt from the edited Markdown); and uploaded Word (.docx) files, which are edited inside the original file so fonts, styles, headers and layout stay (replace, insert, append and append_source work; diff does not). For a Word file quote passages as read_doc shows them. A passage must lie in one paragraph. insert next to a table cell adds a paragraph in that cell; insert "| a | b |" next to a table row adds a row. Uploaded Excel (.xlsx) files are edited in place too, keeping formatting and formulas: FIRST call read_doc with cells true to see sheet names and cell addresses, then use cells (set cells, e.g. {"October!B2": 1700}), format (fill, font, colour, number format, width of ranges, e.g. [{"range": "A5:H5", "fill": "#FFFF00"}] to highlight row 5), append (table rows "| a | b |" after the last row), insert (table rows after or before "row 5" or a quoted row) or replace (text and formulas only); diff does not work. Use the sheet argument when the workbook has several sheets. Uploaded PDF files cannot be edited as text (their pages are fixed); to mark one up use edit_pdf. `+editOpsHelp+` To go back one step: edit_doc with doc and undo true (this also undoes an edit_pdf). To keep the original and get the edited result as a NEW document, give save_as (a title); the original is then not changed. FILES: doc may also be a file — tmp://notes.md or storage://notes.md in your sandbox (a bare path means tmp://; append and append_source create the file), or skill://<skill>/<path>, a file of a skill (read_doc it first; scope says whose copy is written, default personal, which makes a personal copy of a shared skill — only when the user asks to change the skill). Building a long text in a file (append section by section, or append_source to combine documents) and then save_doc(source="tmp://…") is how to make a long document. A saved document is re-indexed afterwards, so search_docs sees the new text. Unchanged passages keep their chunk ids, so citations to them stay valid. Edit only when the user asked you to change that document.`, schema),
 		handler: func(ctx context.Context, rc *runContext, args map[string]any) (string, error) {
 			undo := argBool(args, "undo", false)
 			if p := argString(args, "doc"); isFilePath(p) {
@@ -199,11 +202,11 @@ func (a *Agent) editDocEntry() toolEntry {
 			}
 			// Where the document came from decides how it is edited.
 			side, sideErr := os.ReadFile(e.path + sidecarExt)
-			if e.op.hasCells && (sideErr == nil || mime != xlsxMime) {
+			if (e.op.hasCells || e.op.hasFormat) && (sideErr == nil || mime != xlsxMime) {
 				if sideErr == nil && mime == xlsxMime {
-					return "error: this workbook is generated from Markdown; change it with replace, insert or append (cells only works on uploaded Excel files).", nil
+					return "error: this workbook was made by create_excel from Markdown, so cell addresses do not stay put; change its values with replace, insert or append, and its formatting with style (header, columns by header name, highlight rows by text). cells and format only work on uploaded Excel files.", nil
 				}
-				return fmt.Sprintf("error: cells only works on an uploaded Excel (.xlsx) workbook; document %s is %s. Use replace, insert or append.", e.ref, mime), nil
+				return fmt.Sprintf("error: cells and format only work on an uploaded Excel (.xlsx) workbook; document %s is %s. Use replace, insert or append.", e.ref, mime), nil
 			}
 			switch {
 			case sideErr == nil: // made by create_excel/create_pdf/create_word
@@ -259,14 +262,25 @@ func (a *Agent) editGeneratedDoc(ctx context.Context, e *docEdit, side []byte) (
 	if msg := a.notSetUp(src.Kind); msg != "" {
 		return msg, nil
 	}
-	out, what, err := e.op.apply(src.Source)
-	if err != nil {
-		return "error: " + err.Error(), nil
+	var what string
+	if e.op.hasStyle {
+		if src.Kind != genExcel {
+			return "error: style only works on a workbook made by create_excel; this document is a " + src.Kind + " file.", nil
+		}
+		if src.Style, err = src.Style.Merge(e.op.style); err != nil {
+			return "error: style: " + err.Error() + ". Nothing was changed.", nil
+		}
+		what = "changed the formatting"
+	} else {
+		out, did, err := e.op.apply(src.Source)
+		if err != nil {
+			return "error: " + err.Error(), nil
+		}
+		if strings.TrimSpace(out) == "" {
+			return "error: the edit would leave the document empty; use delete_doc to remove it.", nil
+		}
+		src.Source, what = out, did
 	}
-	if strings.TrimSpace(out) == "" {
-		return "error: the edit would leave the document empty; use delete_doc to remove it.", nil
-	}
-	src.Source = out
 	g, err := a.generate(ctx, e.doc.Title, src, true)
 	if err != nil {
 		if _, conv := err.(convertError); conv {

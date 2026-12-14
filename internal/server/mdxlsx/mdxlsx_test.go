@@ -15,6 +15,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/xuri/excelize/v2"
+
+	"github.com/ivoras/harlequin/internal/server/xlsxstyle"
 )
 
 const sample = `# Sheet: Q1 sales
@@ -82,7 +86,7 @@ func TestSheetNames(t *testing.T) {
 
 // Every part of the package must be well-formed XML, and the cells typed right.
 func TestWriteWellFormed(t *testing.T) {
-	data, st, err := Convert(sample)
+	data, st, err := Convert(sample, nil)
 	if err != nil || st.Tables != 3 {
 		t.Fatal(err, st)
 	}
@@ -118,7 +122,7 @@ func TestWriteWellFormed(t *testing.T) {
 	if !strings.Contains(parts["xl/workbook.xml"], `name="Q1 sales"`) {
 		t.Error("sheet name missing")
 	}
-	if _, _, err := Convert("just text"); err == nil {
+	if _, _, err := Convert("just text", nil); err == nil {
 		t.Error("expected error without tables")
 	}
 }
@@ -142,7 +146,7 @@ func TestDoclingRoundTrip(t *testing.T) {
 		inputs[p] = string(b)
 	}
 	for name, md := range inputs {
-		data, _, err := Convert(md)
+		data, _, err := Convert(md, nil)
 		if err != nil {
 			t.Fatal(name, err)
 		}
@@ -251,5 +255,88 @@ func TestSkillExampleConverts(t *testing.T) {
 	}
 	if _, err := Write(sheets); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A style formats the tables by their content: header rows, columns named by
+// header text or letter, rows picked by a cell's text.
+func TestStyle(t *testing.T) {
+	md := "# Assets\n| Tag | Name | Value |\n|---|---|---|\n| A-1 | Laptop | 1200.5 |\n| A-2 | Desk | 300 |\n\n| Tag | Note |\n|---|---|\n| A-9 | spare |\n"
+	bold := true
+	data, st, err := Convert(md, &xlsxstyle.Style{
+		Format:    xlsxstyle.Format{Font: "Aptos Narrow", FontSize: 10},
+		Header:    &xlsxstyle.Format{Fill: "#2F5597", Color: "#FFFFFF"},
+		Columns:   []xlsxstyle.Column{{Column: "value", Format: xlsxstyle.Format{NumberFormat: "#,##0.00"}}, {Column: "B", Format: xlsxstyle.Format{Bold: &bold}}, {Column: "Missing", Format: xlsxstyle.Format{Fill: "#000000"}}},
+		Highlight: []xlsxstyle.Highlight{{Contains: "desk", Format: xlsxstyle.Format{Fill: "#FFF2CC"}}, {Contains: "nowhere"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(st.Unmatched, ",") != `column "Missing",highlight "nowhere"` {
+		t.Fatalf("unmatched %q", st.Unmatched)
+	}
+	f, err := excelize.OpenReader(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// excelize reads fill colours back only from workbooks with a theme, so
+	// they are taken from styles.xml.
+	var xfs struct {
+		Xf []struct {
+			FillID int `xml:"fillId,attr"`
+		} `xml:"cellXfs>xf"`
+		Fill []struct {
+			FG struct {
+				RGB string `xml:"rgb,attr"`
+			} `xml:"patternFill>fgColor"`
+		} `xml:"fills>fill"`
+	}
+	zr, _ := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	for _, zf := range zr.File {
+		if zf.Name == "xl/styles.xml" {
+			rc, _ := zf.Open()
+			if err := xml.NewDecoder(rc).Decode(&xfs); err != nil {
+				t.Fatal(err)
+			}
+			rc.Close()
+		}
+	}
+	var fills []string
+	for _, fl := range xfs.Fill {
+		fills = append(fills, strings.TrimPrefix(fl.FG.RGB, "FF"))
+	}
+	get := func(addr string) *excelize.Style {
+		id, _ := f.GetCellStyle("Assets", addr)
+		s, err := f.GetStyle(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	for addr, want := range map[string]struct {
+		fill, numFmt string
+		bold         bool
+	}{
+		"A1": {fill: "2F5597", bold: true}, // header: filled, still bold
+		"A5": {fill: "2F5597", bold: true}, // the second table's header
+		"C2": {numFmt: "#,##0.00"},
+		"B2": {bold: true},
+		"A3": {fill: "FFF2CC"}, // the "Desk" row
+		"C3": {fill: "FFF2CC", numFmt: "#,##0.00"},
+		"A2": {},
+	} {
+		s := get(addr)
+		id, _ := f.GetCellStyle("Assets", addr)
+		fill := fills[xfs.Xf[id].FillID]
+		nf := ""
+		if s.CustomNumFmt != nil {
+			nf = *s.CustomNumFmt
+		}
+		if fill != want.fill || nf != want.numFmt || s.Font.Bold != want.bold || s.Font.Family != "Aptos Narrow" || s.Font.Size != 10 {
+			t.Errorf("%s: fill %q numfmt %q font %+v, want %+v", addr, fill, nf, s.Font, want)
+		}
+	}
+	if v, _ := f.GetCellValue("Assets", "C2", excelize.Options{RawCellValue: true}); v != "1200.5" {
+		t.Fatalf("value changed: %q", v)
 	}
 }

@@ -1,6 +1,6 @@
 ---
 name: edit-document
-description: Change an existing document in place — fix or replace words, add a paragraph, a table row or a list item, add text at the end, set or add cells in an Excel workbook, or take the last change back. load_skill this whenever the user asks to change, fix, correct, extend, add to, or remove something from a document that already exists (a note, a report, an uploaded Word or Excel file, or a PDF/Word/Excel file you created earlier). It explains how to find the passage and which edit_doc operation to use.
+description: Change an existing document in place — fix or replace words, add a paragraph, a table row or a list item, add text at the end, set or add cells in an Excel workbook, format Excel cells (colours, fonts, number formats, highlighted rows), or take the last change back. load_skill this whenever the user asks to change, fix, correct, extend, add to, or remove something from a document that already exists (a note, a report, an uploaded Word or Excel file, or a PDF/Word/Excel file you created earlier). It explains how to find the passage and which edit_doc operation to use.
 ---
 
 # Edit an existing document
@@ -65,6 +65,8 @@ One operation per call. Several changes mean several calls.
 | Excel: change cell values | `cells`: `{"October!B2": 1700}` |
 | Excel: add rows at the bottom | append: `| Ana | 1500 |` with `sheet` |
 | Excel: add rows in the middle | insert: `after` / `before` as `row 5` or a quoted row |
+| Excel (uploaded): colours, fonts, number formats, widths, highlight a row | `format`: `[{"range": "A5:H5", "fill": "#FFFF00"}]` |
+| Excel (made by create_excel): formatting | `style` (load_skill "create-excel") |
 
 Examples (invented):
 
@@ -75,10 +77,23 @@ Examples (invented):
 - Excel cells: `edit_doc({"doc": "u.7", "cells": {"October!B2": 1700, "October!C2": "=B2*0.73"}})`
 - Excel row: `edit_doc({"doc": "u.7", "sheet": "October", "append": "| Marta Babić | 1800 |"})`
 - Excel replace: `edit_doc({"doc": "u.7", "old_string": "Travel", "new_string": "Travel costs"})`
+- Excel format: `edit_doc({"doc": "u.7", "sheet": "October", "format": [{"range": "A1:H1", "bold": true, "fill": "#2F5597", "color": "#FFFFFF"}, {"range": "A7:H7", "fill": "#FFFF00"}, {"range": "C:C", "number_format": "#,##0.00", "width": "auto"}]})`
 
 In Excel `cells`, a number is a number, text starting with `=` is a formula,
 other text is text, and `null` clears the cell. Use the `sheet` argument when
 the workbook has several sheets.
+
+Excel `format` is a list; each entry has a `range` and the formatting to set.
+A range is a cell (`B2`), a block (`A5:H5`), whole columns (`C:C`, `C:E`) or
+whole rows (`5:5`), optionally with `Sheet!`. Give every range in ONE call. An
+entry has any of `font`, `font_size`, `bold`, `italic`,
+`color` (text), `fill` (background), `number_format` (an Excel code such as
+`#,##0.00` or `0%`), `align` (`left`/`center`/`right`) and `width` (characters
+such as `"14"`, or `"auto"`). Colours are `#RRGGBB` (yellow `#FFFF00`, light yellow `#FFF2CC`).
+Only what you give changes; the cells keep their other formatting. To
+**highlight rows by their content** (e.g. some asset tags), find their row
+numbers in the `cells: true` grid first, then format those rows from the first
+to the last used column.
 
 **After adding Excel rows, check the formulas.** Two things go wrong easily:
 
@@ -93,10 +108,12 @@ the workbook has several sheets.
 - **Text and Markdown documents:** the text is edited directly.
 - **PDF, Word and Excel files you created** (`create_pdf`, `create_word`,
   `create_excel`): the text they were made from is edited and the file is
-  rebuilt. Use replace, insert or append. Not `cells`.
+  rebuilt. Use replace, insert or append. Not `cells` or `format`; a workbook's
+  formatting is changed with `style`.
 - **Word and Excel files the user uploaded:** changed inside the original file.
   Fonts, styles, headers, formulas, other sheets and page setup stay. Use
-  replace, insert or append (Word), or `cells`, append, insert, replace (Excel).
+  replace, insert or append (Word), or `cells`, `format`, append, insert,
+  replace (Excel).
   A unified `diff` does not work on them.
 - **PDF files the user uploaded:** their text cannot be edited. To highlight,
   underline or comment on passages use `edit_pdf` (load_skill "edit-pdf"); to

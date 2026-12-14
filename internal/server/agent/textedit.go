@@ -309,6 +309,10 @@ type textEditOp struct {
 	hasInsert            bool
 	cells                map[string]any // uploaded Excel: address -> value
 	hasCells             bool
+	format               []any // uploaded Excel: [{range, …format}]
+	hasFormat            bool
+	style                map[string]any // create_excel workbook: style patch
+	hasStyle             bool
 	sheet                string // uploaded Excel: default sheet
 }
 
@@ -349,26 +353,42 @@ func parseTextEditOp(args map[string]any) (textEditOp, error) {
 		}
 		op.cells, op.hasCells = m, true
 	}
+	if v, ok := args["format"]; ok && v != nil {
+		l, isList := v.([]any)
+		if !isList || len(l) == 0 {
+			return op, fmt.Errorf(`format must be a list of ranges with their formatting, for example [{"range": "A5:H5", "fill": "#FFF2CC"}]`)
+		}
+		op.format, op.hasFormat = l, true
+	}
+	if v, ok := args["style"]; ok && v != nil {
+		m, isMap := v.(map[string]any)
+		if !isMap || len(m) == 0 {
+			return op, fmt.Errorf(`style must be an object, for example {"header": {"fill": "#2F5597", "color": "#FFFFFF"}}`)
+		}
+		op.style, op.hasStyle = m, true
+	}
 	n := 0
-	for _, b := range []bool{op.hasReplace, op.hasDiff, op.hasAppend, op.hasInsert, op.hasCells} {
+	for _, b := range []bool{op.hasReplace, op.hasDiff, op.hasAppend, op.hasInsert, op.hasCells, op.hasFormat, op.hasStyle} {
 		if b {
 			n++
 		}
 	}
 	switch n {
 	case 0:
-		return op, fmt.Errorf("give exactly one operation: old_string+new_string (replace), diff (unified diff), append (text), append_source (documents/files), insert with after or before (add text next to a passage), or cells (set Excel cells)")
+		return op, fmt.Errorf("give exactly one operation: old_string+new_string (replace), diff (unified diff), append (text), append_source (documents/files), insert with after or before (add text next to a passage), cells (set Excel cells), format (format Excel cells) or style (a create_excel workbook's formatting)")
 	case 1:
 		return op, nil
 	}
-	return op, fmt.Errorf("give exactly one operation (old_string+new_string, diff, append, append_source, insert+after/before, or cells), not several")
+	return op, fmt.Errorf("give exactly one operation (old_string+new_string, diff, append, append_source, insert+after/before, cells, format or style), not several")
 }
 
 // apply runs the operation on text and describes what it did.
 func (op textEditOp) apply(text string) (string, string, error) {
 	switch {
-	case op.hasCells:
-		return "", "", fmt.Errorf("cells only works on an uploaded Excel workbook (an .xlsx file saved as a document); for text use replace, insert or append")
+	case op.hasCells, op.hasFormat:
+		return "", "", fmt.Errorf("cells and format only work on an uploaded Excel workbook (an .xlsx file saved as a document); for text use replace, insert or append")
+	case op.hasStyle:
+		return "", "", fmt.Errorf("style only works on a workbook made by create_excel")
 	case op.hasReplace:
 		out, n, err := textEditReplace(text, op.oldString, op.newString, op.replaceAll)
 		if err != nil {

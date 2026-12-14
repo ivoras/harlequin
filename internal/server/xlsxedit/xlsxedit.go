@@ -1,5 +1,5 @@
 // Package xlsxedit edits an uploaded .xlsx in place with excelize: set cells,
-// append or insert table rows, replace text. Styles, formulas, other sheets and
+// append or insert table rows, replace text, format ranges. Styles, formulas, other sheets and
 // the package's other parts are kept; before anything is returned the output is
 // re-read and every cell compared with the input, so a bug or an excelize
 // limitation can never hand back a damaged workbook.
@@ -26,6 +26,7 @@ const (
 	AppendRows                 // Text: Markdown table rows, after the last used row
 	InsertRows                 // Text rows next to the row Anchor names
 	Replace                    // Old -> New in text and formula cells
+	Format                     // Formats: a list of xlsxstyle.Range (styles only)
 )
 
 type Op struct {
@@ -37,6 +38,7 @@ type Op struct {
 	Before     bool
 	Old, New   string
 	ReplaceAll bool
+	Formats    any // decoded tool JSON, read as []xlsxstyle.Range
 }
 
 const maxCells = 2_000_000 // snapshot budget: bigger workbooks are not edited
@@ -325,6 +327,8 @@ func Edit(data []byte, op Op) (out []byte, desc string, err error) {
 		changes, ins, desc, err = e.insertRows(op)
 	case Replace:
 		changes, desc, err = e.replace(op)
+	case Format:
+		desc, err = e.format(op)
 	default:
 		err = fmt.Errorf("unsupported operation")
 	}

@@ -1,6 +1,6 @@
 ---
 name: create-excel
-description: Create an Excel spreadsheet (.xlsx) the user can download — from data you gathered, a table you built, or an edited version of an uploaded spreadsheet. load_skill this whenever the user asks for an Excel file, a spreadsheet, an .xlsx, a workbook, or "export this as a table/Excel". It explains the exact Markdown format the create_excel tool converts.
+description: Create an Excel spreadsheet (.xlsx) the user can download — from data you gathered, a table you built, or an edited version of an uploaded spreadsheet. load_skill this whenever the user asks for an Excel file, a spreadsheet, an .xlsx, a workbook, or "export this as a table/Excel", or wants a workbook's fonts, colours, number formats or highlighted rows changed. It explains the exact Markdown format the create_excel tool converts and its style argument.
 ---
 
 # Create an Excel workbook
@@ -60,27 +60,88 @@ Rules — follow them exactly:
    automatically. Dates are text: write them as `2026-03-31`.
 6. **Special characters.** A `|` inside a cell must be written as `\|`. Line
    breaks inside a cell are not supported; keep each cell on one line.
-7. **Not supported:** merged cells, colours, fonts, charts, images, comments,
-   column formats. Say so if the user asks for them.
+7. **Formatting** (fonts, colours, number formats, column widths, highlighted
+   rows) is not written in the Markdown: give it as `style` (see below).
+8. **Not supported:** merged cells, borders, charts, images, comments. Say so if
+   the user asks for them.
+
+## Formatting: the `style` argument
+
+```json
+"style": {
+  "font": "Aptos Narrow", "font_size": 10,
+  "header": {"fill": "#2F5597", "color": "#FFFFFF"},
+  "columns": [
+    {"column": "Revenue (EUR)", "number_format": "#,##0.00"},
+    {"column": "Region", "width": "20"}
+  ],
+  "highlight": [{"contains": "South", "fill": "#FFF2CC"}]
+}
+```
+
+- **Top-level** `font`, `font_size`, `color`, `fill`, `align`: every table cell.
+- **`header`**: the first row of every table (already bold).
+- **`columns`**: a list; each entry formats the data cells under a column. Name
+  the column (`column`) by its **header text** (`"Revenue (EUR)"`,
+  case-insensitive), or by letter (`"C"`, `"C:E"`) to hit that column on every
+  sheet.
+- **`highlight`**: a list. Each entry formats every data row that has a cell
+  containing `contains` (case-insensitive), e.g. one asset tag, a customer name.
+- A format can have: `font` (a font name), `font_size`, `bold`, `italic`,
+  `color` (text colour), `fill` (background), `number_format`, `align` (`left`,
+  `center`, `right`), `width` (column width in characters, or `"auto"`).
+- **Colours are `#RRGGBB`**: yellow `#FFFF00`, light yellow `#FFF2CC`, light
+  green `#E2EFDA`, light red `#FFC7CE`, dark blue `#2F5597`, white `#FFFFFF`.
+- **Number formats are Excel codes**: `#,##0.00` (thousands, 2 decimals),
+  `0%` (0.15 shows as 15%), `0.0`, `dd.mm.yyyy` (only for real date numbers;
+  dates written as text stay text). Write the numbers plainly in the Markdown
+  (rule 3): the format only changes how they are shown.
+- Columns are already sized to fit their content. Use `width` only to change that.
+- The result names any `columns` entry or `highlight` text that matched nothing:
+  fix it (check the header text) with `edit_doc` and `style`.
+
+**Standing preferences.** Users often say once how their workbooks should look
+("always Aptos Narrow 10", "dark-blue header"). Before **every** `create_excel`
+call, run `memory_search` with the short query `Excel` (one or two words: a
+long query finds nothing) and turn every formatting preference you find into
+`style`, together with what the user asked for this time (this
+request wins where they differ). Do not ask the user to repeat it. When the user
+states such a preference for the first time, save it with `memory_write` and
+use it from then on.
+
+**Changing the formatting later.** `edit_doc` with `style` on a workbook made by
+this tool. It is merged into the current style, so give only what changes:
+`edit_doc({"doc": "u.42", "style": {"highlight": [{"contains": "INV-0042", "fill": "#FFFF00"}]}})`
+adds that highlight and keeps the others. In `columns` and `highlight`, an entry
+with the same `column` / `contains` as an existing one changes it, a new one is
+added, and an entry with only its `column` / `contains` (no formatting) removes
+it: `{"highlight": [{"contains": "INV-0042"}]}`. `null` removes a top-level key
+(`{"header": null}`). The result shows the whole style now in force. The style
+stays with the workbook, so later edits of its tables keep it.
 
 ## Workflow
 
 1. Shape the data into tables first (from `search_docs`, `read_doc`, web pages,
-   calculations). Check every row has as many cells as its header.
+   calculations). Check every row has as many cells as its header. Look up the
+   user's formatting preferences with `memory_search` (see "Standing
+   preferences" above).
 2. Small workbook: call
    `create_excel({"title": "Sales 2026", "content": "<the Markdown>"})`.
    Large workbook (more than ~100 rows, or several sheets): build it in the
    sandbox with `edit_doc` — `append` one sheet or a few hundred rows per call
    to `tmp://sales.md` — then call
    `create_excel({"title": "Sales 2026", "source": "tmp://sales.md"})`.
+   Add `style` when the user wants formatting or has a standing preference.
 3. Tell the user the workbook was created (its id, e.g. `u.42`, and file name)
    and that they can open or download it from their files. Mention anything you
-   left out (see rule 7).
+   left out (see rule 8).
 
 **Editing an uploaded spreadsheet.** To change an uploaded workbook and keep
 its formatting, formulas and other sheets, use `edit_doc` (load_skill
-"edit-document") — it changes the file in place. A workbook you created with
-this tool can be changed the same way (`edit_doc` replace, insert or append).
+"edit-document") — it changes the file in place; its `format` argument formats
+cell ranges (fills, fonts, number formats, widths, highlighted rows). A workbook
+you created with this tool is changed with `edit_doc` replace, insert or append
+(its tables) and `style` (its formatting).
 To make a **new** workbook from an old one, `read_doc` the spreadsheet (e.g.
 `u.6`) to get its tables in this same format (each sheet's tables follow one
 another; sheet names are not included, so add `# Name` headings if you know

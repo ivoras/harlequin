@@ -13,6 +13,7 @@ import (
 	"github.com/xuri/excelize/v2"
 
 	"github.com/ivoras/harlequin/internal/server/mdxlsx"
+	"github.com/ivoras/harlequin/internal/server/xlsxstyle"
 )
 
 type styles struct{ title, header, money, total int }
@@ -155,7 +156,7 @@ func TestSetCellsDefaultSheetAndErrors(t *testing.T) {
 	// the top-left cell of a merge is writable
 	edit(t, in, Op{Kind: SetCells, Sheet: "October", Cells: map[string]any{"A1": "Payroll Oct"}})
 	// a single-sheet workbook needs no sheet name
-	md, _, _ := mdxlsx.Convert("# Only\n| a | b |\n|---|---|\n| 1 | x |\n")
+	md, _, _ := mdxlsx.Convert("# Only\n| a | b |\n|---|---|\n| 1 | x |\n", nil)
 	out, _ = edit(t, md, Op{Kind: SetCells, Cells: map[string]any{"B2": "y", "A3": "007"}})
 	f := reopen(t, out)
 	if val(t, f, "Only", "B2") != "y" || val(t, f, "Only", "A3") != "007" {
@@ -523,4 +524,73 @@ func TestSnapshotIgnoresBloatedDimension(t *testing.T) {
 	if err != nil || len(s["Sheet1"]) != 50 {
 		t.Fatalf("snapshot: %d cells, err %v", len(s["Sheet1"]), err)
 	}
+}
+
+// format merges into each cell's style: what it sets changes, the rest stays.
+func TestFormat(t *testing.T) {
+	in, _ := payroll(t, false)
+	out, desc := edit(t, in, Op{Kind: Format, Sheet: "October", Formats: []any{
+		map[string]any{"range": "A2:C2", "fill": "2f5597", "color": "#FFFFFF", "font": "Aptos Narrow", "font_size": 10.0},
+		map[string]any{"range": "4:4", "fill": "#FFFF00"},
+		map[string]any{"range": "B:B", "number_format": "#,##0.00", "width": "auto"},
+		map[string]any{"range": "Summary!A1", "italic": true, "align": "center"},
+		map[string]any{"range": "A", "width": "30"},
+	}})
+	if !strings.Contains(desc, "in 5 range(s)") {
+		t.Fatal(desc)
+	}
+	f := reopen(t, out)
+	get := func(sheet, addr string) *excelize.Style {
+		st, err := f.GetStyle(style(f, sheet, addr))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	h := get("October", "B2")
+	if h.Fill.Color[0] != "2F5597" && h.Fill.Color[0] != "#2F5597" || !h.Font.Bold || h.Font.Color != "FFFFFF" && h.Font.Color != "#FFFFFF" || h.Font.Family != "Aptos Narrow" || h.Font.Size != 10 {
+		t.Fatalf("header: fill %v font %+v", h.Fill, h.Font)
+	}
+	if r := get("October", "C4"); len(r.Fill.Color) == 0 || !strings.Contains(r.Fill.Color[0], "FFFF00") || r.Font.Color != "1F4E79" {
+		t.Fatalf("row 4 lost its font colour or got no fill: %+v %+v", r.Fill, r.Font)
+	}
+	if b := get("October", "B3"); b.CustomNumFmt == nil || *b.CustomNumFmt != "#,##0.00" {
+		t.Fatalf("B3 number format: %+v", b)
+	}
+	if a := get("Summary", "A1"); !a.Font.Italic || a.Alignment.Horizontal != "center" {
+		t.Fatalf("Summary!A1: %+v", a)
+	}
+	if w, _ := f.GetColWidth("October", "A"); w != 30 {
+		t.Fatalf("width A %v", w)
+	}
+	if val(t, f, "October", "B3") != "1620" || formula(f, "October", "C4") != "B4*0.73" {
+		t.Fatal("values changed")
+	}
+
+	for name, c := range map[string]struct {
+		formats any
+		want    string
+	}{
+		"colour name": {[]any{map[string]any{"range": "A2", "fill": "yellow"}}, "#RRGGBB"},
+		"unknown key": {[]any{map[string]any{"range": "A2", "background": "#FFFF00"}}, "accepted keys"},
+		"bad range":   {[]any{map[string]any{"range": "A2-B3", "bold": true}}, "not a range"},
+		"bad width":   {[]any{map[string]any{"range": "A", "width": "wide"}}, "width"},
+		"no sheet":    {[]any{map[string]any{"range": "Nope!A1", "bold": true}}, "no sheet"},
+		"no range":    {[]any{map[string]any{"bold": true}}, "range is required"},
+		// what a model's mangled call looks like: the formatting was lost
+		"empty format": {[]any{map[string]any{"range": "A3:D3"}}, "format is empty"},
+		"empty list":   {[]any{}, "list of ranges"},
+		"a map":        {map[string]any{"A2": map[string]any{"bold": true}}, "list of ranges"},
+	} {
+		t.Run(name, func(t *testing.T) { fails(t, in, Op{Kind: Format, Sheet: "October", Formats: c.formats}, c.want) })
+	}
+
+	// A workbook without a theme reads colours back as "": a filled cell is
+	// refused rather than losing its fill, an unfilled one is formatted.
+	plain, _, err := mdxlsx.Convert("| a | b |\n|---|---|\n| 1 | x |\n", &xlsxstyle.Style{Header: &xlsxstyle.Format{Fill: "#2F5597"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fails(t, plain, Op{Kind: Format, Formats: []any{map[string]any{"range": "A1", "italic": true}}}, "no colour theme")
+	edit(t, plain, Op{Kind: Format, Formats: []any{map[string]any{"range": "A2", "italic": true}}})
 }

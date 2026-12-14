@@ -59,11 +59,16 @@ so you can follow a report's sources without leaving it.
 Ask for a spreadsheet ("make an Excel file of these prices", "export this table
 to Excel") and the agent creates a downloadable `.xlsx` in the same place a
 report would go — one sheet per section, a bold header row, real numbers, and
-working formulas such as totals. Only the data goes into a workbook the agent
-makes — not colours, merged cells, charts or column formats. To change a
+working formulas such as totals. It can also format it: fonts and sizes, a
+coloured header row, number formats ("two decimals with thousands separators"),
+column widths, and highlighted rows ("mark the rows for assets A-12 and A-40
+yellow"). Tell it once how your workbooks should look ("always Aptos Narrow 10
+with a dark-blue header") and it remembers and applies that to every workbook
+it makes. Merged cells, borders and charts are not supported. To change a
 spreadsheet you uploaded, see "Changing a document" below: it is edited in place
-and keeps its formatting; ask for a *new* workbook if you want the original left
-unchanged.
+and keeps its formatting, and the agent can also format its cells (colours,
+fonts, number formats, widths, highlighted rows); ask for a *new* workbook if
+you want the original left unchanged.
 
 ### Large spreadsheets
 
@@ -120,7 +125,8 @@ you uploaded, and on PDF, Word and Excel files the agent made for you earlier.
   the change is made. Word files with tracked changes, and Excel files with
   macros or protected by a password, are refused — the agent tells you why.
 - **Files the agent made** are rebuilt from the edited text (so their formatting is
-  the agent's standard layout).
+  the agent's standard layout, plus any Excel formatting you asked for, which
+  is kept).
 - **Uploaded PDFs cannot be edited.** The agent can make a new document from the
   PDF's text, or cut pages out of it.
 - **The last change can be undone**: say "undo that". Only one step back is kept;

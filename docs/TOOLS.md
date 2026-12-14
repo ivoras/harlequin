@@ -522,7 +522,8 @@ to pass through the model's output.
 **Why:** change a saved document in place — keeps its id, title and scope,
 re-indexes it for `search_docs`, and updates the stored original — or change a
 file (see **Files** below). Five operations (replace, patch, append, append from,
-insert after/before a passage) plus `cells` for Excel, one per call,
+insert after/before a passage) plus `cells` and `format` for uploaded Excel and
+`style` for `create_excel` workbooks, one per call,
 all-or-nothing. How it edits depends on where the
 document came from:
 - **text/Markdown** (saved with `save_doc`, or uploaded `.md`/`.txt`): the stored
@@ -565,7 +566,17 @@ document came from:
   after the last used row, styled like the row above), `insert` + `after`/`before`
   (table rows next to `row N` or a quoted row; rows below move and formulas,
   merged ranges, names and validation follow), and `replace` (text and formula
-  text only; use `cells` for numbers). `sheet` names the sheet for addresses
+  text only; use `cells` for numbers), and `format` (a list of ranges with their
+  formatting: `[{"range": "A1:H1", "bold": true, "fill": "#2F5597", "color":
+  "#FFFFFF"}, {"range": "C:C", "number_format": "#,##0.00", "width": "auto"},
+  {"range": "5:5", "fill": "#FFFF00"}]` — a list, not an object keyed by range,
+  because some models' function calling drops object keys containing `:`;
+  a range is a cell, a block, whole columns or whole rows (clipped to the used
+  range), optionally `Sheet!`; a format has `font`, `font_size`, `bold`,
+  `italic`, `color`, `fill`, `number_format`, `align`, `width`; it is merged into
+  each cell's style, so unset properties stay — `internal/server/xlsxstyle`; in a
+  workbook without a theme part, whose colours excelize cannot read back, cells
+  with a fill or borders are refused rather than losing them). `sheet` names the sheet for addresses
   without one and for the other operations (optional when there is one sheet);
   `cells` counts as the one operation of a call; `diff` is refused. Formulas are
   recalculated by Excel on open (the workbook is flagged `fullCalcOnLoad`, and a
@@ -621,7 +632,18 @@ Saved like `save_doc` (project in a project session, else personal; shared for
 owners/admins), with the Markdown as its searchable text. The `create-excel`
 skill teaches the model the format. Converter: `internal/server/mdxlsx`. The
 Markdown is kept as the workbook's source, so the result can be changed later with `edit_doc`.
-**Example:** `create_excel({"title": "Sales 2026", "source": "tmp://sales.md"})`
+Optional `style` formats it: top-level `font`/`font_size`/`color`/`fill`/`align`
+for every table cell, `header` for each table's first row, `columns` (a list of
+`{"column": header text or letters "C"/"C:E", …format}`) for the data cells, and
+`highlight` (a list of `{"contains": text, …format}`) for every data row with a
+cell containing the text. Rows and columns are picked by content, so the style
+survives edits; it is stored in the sidecar and re-applied on every rebuild, and
+`edit_doc` `style` merges a patch into it (objects key by key, `null` removes;
+`columns`/`highlight` entries merge by `column`/`contains` — matched ones are
+updated, new ones added, a key-only entry removes its match — because the model
+does not see the current style and must not have to repeat it). The result echoes the style in force and names `columns`
+entries or `highlight` texts that matched nothing. An empty format is an error.
+**Example:** `create_excel({"title": "Sales 2026", "source": "tmp://sales.md", "style": {"font": "Aptos Narrow", "font_size": 10, "header": {"fill": "#2F5597", "color": "#FFFFFF"}}})`
 
 #### `create_pdf`
 **Why:** produce a downloadable PDF written from scratch — a report, letter,

@@ -11,6 +11,7 @@ import (
 
 	"github.com/ivoras/harlequin/internal/server/docxedit"
 	"github.com/ivoras/harlequin/internal/server/mdxlsx"
+	"github.com/ivoras/harlequin/internal/server/xlsxstyle"
 )
 
 type editor struct {
@@ -62,8 +63,9 @@ func (e *editor) defaultSheet(name string) (string, error) {
 	return "", fmt.Errorf("the workbook has several sheets; say which one (sheet argument). The sheets are: %s", e.sheetList())
 }
 
-// splitAddr reads "Sheet!B2", "'My sheet'!B2" or "B2".
-func (e *editor) splitAddr(s, def string) (sheet, addr string, err error) {
+// sheetOf splits "Sheet!X" or "'My sheet'!X" into the sheet and X; without a
+// sheet name it is def, else the only sheet.
+func (e *editor) sheetOf(s, def string) (sheet, rest string, err error) {
 	s = strings.TrimSpace(s)
 	sheet = def
 	if i := strings.LastIndex(s, "!"); i >= 0 {
@@ -77,7 +79,16 @@ func (e *editor) splitAddr(s, def string) (sheet, addr string, err error) {
 			return "", "", fmt.Errorf("address %q has no sheet: %w", s, err)
 		}
 	}
-	col, row, err := excelize.CellNameToCoordinates(strings.ToUpper(strings.ReplaceAll(s, "$", "")))
+	return sheet, strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(s), "$", "")), nil
+}
+
+// splitAddr reads "Sheet!B2", "'My sheet'!B2" or "B2".
+func (e *editor) splitAddr(s, def string) (sheet, addr string, err error) {
+	sheet, s, err = e.sheetOf(s, def)
+	if err != nil {
+		return "", "", err
+	}
+	col, row, err := excelize.CellNameToCoordinates(s)
 	if err != nil {
 		return "", "", fmt.Errorf("%q is not a cell address (use for example B2 or October!B2)", s)
 	}
@@ -499,4 +510,86 @@ func (e *editor) replace(op Op) ([]change, string, error) {
 		changes = append(changes, ch)
 	}
 	return changes, fmt.Sprintf("replaced %d occurrence(s) in %d cell(s)", total, len(hits)), nil
+}
+
+// format applies op.Formats (a list of xlsxstyle.Range) to the cells' styles;
+// values are not touched, so verify expects no change.
+func (e *editor) format(op Op) (string, error) {
+	var rs []xlsxstyle.Range
+	if err := xlsxstyle.Decode(op.Formats, &rs, xlsxstyle.RangeKeys); err != nil || len(rs) == 0 {
+		return "", fmt.Errorf(`format must be a list of ranges with their formatting, e.g. [{"range": "A1:H1", "bold": true, "fill": "#2F5597", "color": "#FFFFFF"}]%s`, errSuffix(err))
+	}
+	a := xlsxstyle.New(e.f)
+	n := 0
+	for i, r := range rs {
+		if strings.TrimSpace(r.Range) == "" {
+			return "", fmt.Errorf(`format %d: range is required (e.g. "A5:H5")`, i+1)
+		}
+		if err := r.Validate(); err != nil {
+			return "", fmt.Errorf("format %q: %w", r.Range, err)
+		}
+		sheet, c1, r1, c2, r2, err := e.splitRange(r.Range, op.Sheet)
+		if err != nil {
+			return "", err
+		}
+		if n += max(0, c2-c1+1) * max(0, r2-r1+1); n > maxCells {
+			return "", fmt.Errorf("the ranges cover more than %d cells; format fewer", maxCells)
+		}
+		if err := a.Range(sheet, c1, r1, c2, r2, r.Format); err != nil {
+			return "", fmt.Errorf("format %q: %w", r.Range, err)
+		}
+	}
+	return fmt.Sprintf("formatted %d cell(s) in %d range(s)", n, len(rs)), nil
+}
+
+func errSuffix(err error) string {
+	if err == nil {
+		return ""
+	}
+	return " (" + err.Error() + ")"
+}
+
+var (
+	colsRE = regexp.MustCompile(`^[A-Z]{1,3}$`)
+	rowsRE = regexp.MustCompile(`^[0-9]+$`)
+)
+
+// splitRange reads a cell ("B2"), a block ("A1:H1"), whole columns ("B", "B:D")
+// or whole rows ("5", "5:7"), with an optional "Sheet!" prefix. Whole columns
+// and rows stop at the sheet's used range.
+func (e *editor) splitRange(ref, def string) (sheet string, c1, r1, c2, r2 int, err error) {
+	sheet, s, err := e.sheetOf(ref, def)
+	if err != nil {
+		return "", 0, 0, 0, 0, err
+	}
+	a, b, ok := strings.Cut(s, ":")
+	if !ok {
+		b = a
+	}
+	maxRow, maxCol := 0, 0
+	for addr := range e.in[sheet] {
+		c, r, _ := excelize.CellNameToCoordinates(addr)
+		maxRow, maxCol = max(maxRow, r), max(maxCol, c)
+	}
+	switch {
+	case colsRE.MatchString(a) && colsRE.MatchString(b):
+		c1, _ = excelize.ColumnNameToNumber(a)
+		c2, _ = excelize.ColumnNameToNumber(b)
+		c1, c2 = min(c1, c2), max(c1, c2)
+		return sheet, c1, 1, c2, maxRow, nil
+	case rowsRE.MatchString(a) && rowsRE.MatchString(b):
+		r1, _ = strconv.Atoi(a)
+		r2, _ = strconv.Atoi(b)
+		if r1 < 1 || r2 < 1 {
+			return "", 0, 0, 0, 0, fmt.Errorf("%q: rows are numbered from 1", ref)
+		}
+		return sheet, 1, min(r1, r2), maxCol, max(r1, r2), nil
+	}
+	var err1, err2 error
+	c1, r1, err1 = excelize.CellNameToCoordinates(a)
+	c2, r2, err2 = excelize.CellNameToCoordinates(b)
+	if err1 != nil || err2 != nil {
+		return "", 0, 0, 0, 0, fmt.Errorf(`%q is not a range (use e.g. "A5:H5", "B2", "C:C" for a column or "5:5" for a row, optionally with "Sheet!")`, ref)
+	}
+	return sheet, min(c1, c2), min(r1, r2), max(c1, c2), max(r1, r2), nil
 }

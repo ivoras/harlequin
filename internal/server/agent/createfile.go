@@ -21,6 +21,7 @@ type createSpec struct {
 	kind      string // genPDF, ... (the sidecar kind)
 	html      bool   // accepts format "html" (else Markdown only)
 	landscape bool   // takes landscape (paged output)
+	style     bool   // takes style (create_excel's formatting)
 	example   string // example file name for prompts, e.g. "report.pdf"
 	hint      string // appended to a conversion error
 }
@@ -30,7 +31,7 @@ var (
 		hint: " — pass the text as content, or as source (a sandbox file or a saved document)"}
 	wordSpec = createSpec{tool: "create_word", label: "Word document", ext: ".docx", mime: docxMime, kind: genWord, html: true, landscape: true, example: "report.docx",
 		hint: " — pass the text as content, or as source (a sandbox file or a saved document)"}
-	excelSpec = createSpec{tool: "create_excel", label: "Excel workbook", ext: ".xlsx", mime: xlsxMime, kind: genExcel, example: "sales.xlsx",
+	excelSpec = createSpec{tool: "create_excel", label: "Excel workbook", ext: ".xlsx", mime: xlsxMime, kind: genExcel, style: true, example: "sales.xlsx",
 		hint: ` — each table row must be a line starting with "|"; see load_skill "create-excel"`}
 	htmlSpec = createSpec{tool: "create_html", label: "HTML page", ext: ".html", mime: "text/html", kind: genHTML, html: true, example: "report.html",
 		hint: " — pass the text as content, or as source (a sandbox file or a saved document)"}
@@ -58,6 +59,9 @@ func createSchema(sp createSpec, titleDesc, contentDesc string) map[string]any {
 	}
 	if sp.landscape {
 		props["landscape"] = map[string]any{"type": "boolean", "description": "Landscape A4 pages (for wide tables). Default false: portrait."}
+	}
+	if sp.style {
+		props["style"] = map[string]any{"type": "object", "properties": styleProps(), "description": `Optional formatting, e.g. {"font": "Aptos Narrow", "font_size": 10, "header": {"fill": "#2F5597", "color": "#FFFFFF"}, "columns": [{"column": "Amount (EUR)", "number_format": "#,##0.00"}], "highlight": [{"contains": "INV-0042", "fill": "#FFF2CC"}]}. It is kept with the workbook, so later edits keep it. Include the user's standing formatting preferences for Excel files (memory_search for them first).`}
 	}
 	return map[string]any{"type": "object", "properties": props, "required": []string{"title"}}
 }
@@ -97,6 +101,16 @@ func (a *Agent) createFile(ctx context.Context, rc *runContext, args map[string]
 		return errMsg, nil
 	}
 	gs := genSource{Kind: sp.kind, Format: formatName(isHTML), Landscape: landscape, Source: src}
+	if v, ok := args["style"]; ok && v != nil && sp.style {
+		v, ok := v.(map[string]any)
+		if !ok {
+			return `error: style must be an object, e.g. {"font": "Aptos Narrow", "font_size": 10}`, nil
+		}
+		var err error
+		if gs.Style, err = gs.Style.Merge(v); err != nil {
+			return "error: style: " + err.Error(), nil
+		}
+	}
 	g, err := a.generate(ctx, title, gs, true)
 	if err != nil {
 		if _, conv := err.(convertError); conv {

@@ -20,6 +20,10 @@ func xlsxOp(op textEditOp) (xlsxedit.Op, string) {
 		return xlsxedit.Op{}, "error: diff is not available for Excel files; use cells (set cells), append or insert (table rows), or replace."
 	case op.hasCells:
 		return xlsxedit.Op{Kind: xlsxedit.SetCells, Sheet: op.sheet, Cells: op.cells}, ""
+	case op.hasFormat:
+		return xlsxedit.Op{Kind: xlsxedit.Format, Sheet: op.sheet, Formats: op.format}, ""
+	case op.hasStyle:
+		return xlsxedit.Op{}, "error: style is for workbooks made by create_excel; to format an uploaded workbook use format (cell ranges, e.g. [{\"range\": \"A1:H1\", \"bold\": true}])."
 	case op.hasReplace:
 		return xlsxedit.Op{Kind: xlsxedit.Replace, Sheet: op.sheet, Old: op.oldString, New: op.newString, ReplaceAll: op.replaceAll}, ""
 	case op.hasInsert:

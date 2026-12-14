@@ -12,6 +12,7 @@ import (
 	"github.com/ivoras/harlequin/internal/server/mdword"
 	"github.com/ivoras/harlequin/internal/server/mdxlsx"
 	"github.com/ivoras/harlequin/internal/server/pdfextract"
+	"github.com/ivoras/harlequin/internal/server/xlsxstyle"
 )
 
 // Documents made by create_excel/create_pdf/create_word keep what they were
@@ -39,6 +40,8 @@ type genSource struct {
 	// Marks are edit_pdf annotations on a generated PDF, re-applied whenever the
 	// file is rebuilt so they survive edit_doc.
 	Marks []pdfextract.Mark `json:"marks,omitempty"`
+	// Style is a create_excel workbook's formatting, applied on every rebuild.
+	Style *xlsxstyle.Style `json:"style,omitempty"`
 }
 
 // genOut is what a converter produces from a genSource.
@@ -72,9 +75,16 @@ func (a *Agent) generate(ctx context.Context, title string, s genSource, render 
 	html := s.Format == "html"
 	switch s.Kind {
 	case genExcel:
-		xlsx, st, err := mdxlsx.Convert(s.Source)
+		xlsx, st, err := mdxlsx.Convert(s.Source, s.Style)
 		if err != nil {
 			return out, convertError{err}
+		}
+		if s.Style != nil {
+			b, _ := json.Marshal(s.Style)
+			out.notes += " Formatting (style) in force: " + string(b) + "."
+		}
+		if len(st.Unmatched) > 0 {
+			out.notes += " Note: these style entries matched nothing (columns are matched by header text or letter, highlight by text in a data row): " + strings.Join(st.Unmatched, ", ") + "."
 		}
 		out.data, out.text = xlsx, strings.TrimSpace(s.Source) // the Markdown is what docling would extract
 		out.detail = fmt.Sprintf(": %d sheet(s), %d table(s), %d row(s)", st.Sheets, st.Tables, st.Rows)
