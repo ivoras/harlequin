@@ -364,9 +364,10 @@ func main() {
 	}
 
 	// PDF text extraction for document uploads (PDFium via wasm; best-effort).
-	// The cache saves recompiling PDFium (~4 s) at every start. One-off commands
+	// The cache saves recompiling PDFium (~4 s) at every start (a dot directory:
+	// wazero makes it 0700, and Go tooling walking the module must skip it). One-off commands
 	// don't use it: run as another user, they could leave files the service can't read.
-	if ex, err := pdfextract.NewCached(filepath.Join(cfg.DataDir, "cache", "wazero")); err != nil {
+	if ex, err := pdfextract.NewCached(filepath.Join(cfg.DataDir, ".cache", "wazero")); err != nil {
 		log.Printf("pdf extraction unavailable: %v", err)
 	} else {
 		srv.PDFExtract = ex

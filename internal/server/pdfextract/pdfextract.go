@@ -18,6 +18,8 @@ import (
 	"github.com/klippa-app/go-pdfium/responses"
 	"github.com/klippa-app/go-pdfium/webassembly"
 	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+	"github.com/tetratelabs/wazero/experimental"
 )
 
 // Extractor owns a PDFium worker pool. It is safe for concurrent use; the pool
@@ -34,7 +36,9 @@ func New() (*Extractor, error) { return NewCached("") }
 // first start after a wazero upgrade pays (the cache is keyed by its version).
 // An unusable cacheDir is logged and skipped.
 func NewCached(cacheDir string) (*Extractor, error) {
-	rc := wazero.NewRuntimeConfig()
+	// As go-pdfium's default config: its PDFium lowers setjmp/longjmp to wasm
+	// exception handling.
+	rc := wazero.NewRuntimeConfig().WithCoreFeatures(api.CoreFeaturesV2 | experimental.CoreFeaturesExceptionHandling)
 	if cacheDir != "" {
 		if cache, err := wazero.NewCompilationCacheWithDir(cacheDir); err != nil {
 			log.Printf("pdfextract: compilation cache %s unusable, compiling every start: %v", cacheDir, err)
