@@ -37,6 +37,13 @@
     }
   }
 
+  // Inline edit of the last, unanswered user message; Send resends it.
+  let editIdx = $state(-1);
+  let editDraft = $state("");
+  async function saveEdit() {
+    if (await sc.resubmit(editIdx, editDraft)) editIdx = -1;
+  }
+
   // Whole-message copy: copies the raw markdown source, not the rendered HTML.
   let copiedIdx = $state(-1);
   async function copyMsg(i: number, text: string) {
@@ -99,8 +106,22 @@
                   disabled={sc.loading} onclick={() => rewindTo(i, false)}>↶ Rewind</button>
               {/if}
             {:else}
-              <div class="bubble">{it.content}</div>
+              {#if editIdx === i && sc.editable(i)}
+                <textarea class="edit-box" rows="3" bind:value={editDraft}></textarea>
+                <div class="row" style="gap:6px;">
+                  <button onclick={() => (editIdx = -1)}>Cancel</button>
+                  <button class="primary" onclick={saveEdit} disabled={!editDraft.trim()}>Send</button>
+                </div>
+              {:else}
+                <div class="bubble">{it.content}</div>
+              {/if}
               {#if it.effort}<div class="muted small" title="Reasoning effort this turn ran at">{it.effort} reasoning</div>{/if}
+              <button class="msgcopy" title="Copy message" aria-label="Copy message"
+                onclick={() => copyMsg(i, it.content)}>{copiedIdx === i ? "✓" : "⧉ Copy"}</button>
+              {#if sc.editable(i) && editIdx !== i}
+                <button class="msgcopy" title="Edit and resend this message" aria-label="Edit message"
+                  onclick={() => { editIdx = i; editDraft = it.content; }}>✎ Edit</button>
+              {/if}
               <button class="msgcopy" title="Rewind: remove this message and everything after it, and edit it again" aria-label="Rewind to before this message"
                 disabled={sc.loading} onclick={() => rewindTo(i, true)}>↶ Rewind</button>
             {/if}
@@ -212,6 +233,7 @@
     border-radius: var(--radius-sm); padding: 6px 10px; background: color-mix(in srgb, currentColor 8%, transparent); }
   .messages { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 8px 0 12px; }
   .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
+  .edit-box { width: 85%; font: inherit; resize: vertical; }
   .bubble { background: linear-gradient(to bottom, var(--surface-3), var(--surface-2));
     border: 1px solid var(--border-soft); border-radius: 14px 14px 4px 14px;
     padding: 8px 12px; max-width: 85%; white-space: pre-wrap; word-break: break-word;

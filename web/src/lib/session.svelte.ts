@@ -193,6 +193,34 @@ class SessionController {
     return this.rewind(i);
   }
 
+  // editable: item i is the last user message and nothing answered it (the
+  // turn failed, was stopped, or the session was rewound to it).
+  editable(i: number): boolean {
+    const it = this.items[i];
+    if (this.loading || !it || it.kind !== "msg" || it.role !== "user") return false;
+    return !this.items.slice(i + 1).some((x) => x.kind === "msg" || x.kind === "ask");
+  }
+
+  // resubmit replaces the editable message i with text and runs the turn again.
+  // The server cuts it like a rewind; the transcript is trimmed locally instead
+  // of reattaching, which would wipe the new optimistic message on "synced".
+  async resubmit(i: number, text: string): Promise<boolean> {
+    const t = this.rewindTarget(i);
+    const s = text.trim();
+    if (!t || !s || !this.editable(i) || !this.socket) return false;
+    const gen = this.attachGen;
+    try {
+      await api.rewindSession(this.currentId, this.projectID, t.n, t.text.slice(0, 200));
+    } catch (e) {
+      toast((e as Error).message, "error");
+      return false;
+    }
+    if (gen !== this.attachGen) return false; // switched sessions meanwhile
+    this.items.splice(i);
+    this.sendText(s);
+    return true;
+  }
+
   // send is the composer entry point: queue while a turn is in flight, else start.
   send(text: string): void {
     const t = text.trim();

@@ -285,6 +285,13 @@ available while a turn is running, and in a project session it changes the
 session for every member. Removed turns' effects outside the conversation
 (saved memories or documents, sent e-mail, usage cost) stay.
 
+**Editing your last message.** When your last message has no reply (the
+turn failed or was stopped, or you rewound to it), hover it (mobile: the
+buttons under it) for **Edit** (the pencil). Change the text in place and
+press **Send** (or `Enter`; `Esc` cancels on the desktop) to run the turn
+again with the edited message. Every message, yours and the replies, also
+has a **Copy** button that copies its Markdown text.
+
 ## Telegram
 
 If your organisation has set up a Harlequin Telegram bot, you can talk to

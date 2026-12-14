@@ -90,6 +90,28 @@
     }
   }
 
+  // Inline edit of the last, unanswered user message; saving resends it.
+  let editIdx = $state(-1);
+  let editDraft = $state("");
+  function startEdit(i: number, text: string) {
+    editIdx = i;
+    editDraft = text;
+  }
+  async function saveEdit() {
+    const i = editIdx;
+    if (await sc.resubmit(i, editDraft)) editIdx = -1;
+  }
+  function onEditKey(e: KeyboardEvent) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      saveEdit();
+    } else if (e.key === "Escape") editIdx = -1;
+  }
+  function focusEnd(node: HTMLTextAreaElement) {
+    node.focus();
+    node.setSelectionRange(node.value.length, node.value.length);
+  }
+
   async function copyMsg(i: number, text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -210,9 +232,26 @@
             </div>
           {:else}
             <div class="msg user">
-              <div class="bubble">{it.content}</div>
+              {#if editIdx === i && sc.editable(i)}
+                <textarea class="edit-box" rows="3" bind:value={editDraft} use:focusEnd onkeydown={onEditKey}></textarea>
+                <div class="row edit-btns">
+                  <button onclick={() => (editIdx = -1)}>Cancel</button>
+                  <button class="primary" onclick={saveEdit} disabled={!editDraft.trim()}>Send</button>
+                </div>
+              {:else}
+                <div class="bubble">{it.content}</div>
+              {/if}
               {#if it.effort}<div class="faint small" title="Reasoning effort this turn ran at">{it.effort} reasoning</div>{/if}
               <div class="msg-actions">
+                <button class="icon-btn" onclick={() => copyMsg(i, it.content)} title="Copy as Markdown" aria-label="Copy message">
+                  <Icon name={copiedIdx === i ? "check" : "copy"} size={14} />
+                </button>
+                {#if sc.editable(i) && editIdx !== i}
+                  <button class="icon-btn" onclick={() => startEdit(i, it.content)}
+                    title="Edit and resend this message" aria-label="Edit message">
+                    <Icon name="pencil" size={14} />
+                  </button>
+                {/if}
                 <button class="icon-btn" onclick={() => rewindTo(i, true)} disabled={sc.loading}
                   title="Rewind to here: remove this message and everything after it, and put it back in the composer to edit" aria-label="Rewind to before this message">
                   <Icon name="rewind" size={14} />
@@ -371,6 +410,8 @@
   .msg-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 0.1s; margin-top: 2px; }
   .msg.assistant:hover .msg-actions, .msg.assistant:focus-within .msg-actions,
   .msg.user:hover .msg-actions, .msg.user:focus-within .msg-actions { opacity: 1; }
+  .edit-box { width: 80%; font: inherit; resize: vertical; }
+  .edit-btns { gap: 6px; margin-top: 4px; }
   .fold { border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--surface); font-size: 12.5px; }
   .fold summary { cursor: pointer; padding: 5px 10px; color: var(--muted); display: flex; align-items: center; gap: 7px;
     list-style: none; min-width: 0; }
