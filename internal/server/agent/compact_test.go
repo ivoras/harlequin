@@ -35,10 +35,10 @@ func stubbed(m llm.Message) bool { return strings.HasPrefix(m.Content, elidedPre
 
 func TestCompactHistory(t *testing.T) {
 	msgs := history(10, 8000) // ~20k tokens
-	if out, st := compactHistory(msgs, nil, 1_000_000, 3); st.Total != 0 || &out[0] != &msgs[0] {
+	if out, st := compactHistory(msgs, nil, 1_000_000, 3, 2); st.Total != 0 || &out[0] != &msgs[0] {
 		t.Fatalf("under threshold must not change anything: %+v", st)
 	}
-	out, st := compactHistory(msgs, nil, 12000, 3)
+	out, st := compactHistory(msgs, nil, 12000, 3, 2)
 	if st.Total == 0 || st.TokensAfter > 12000 {
 		t.Fatalf("stats %+v", st)
 	}
@@ -66,7 +66,7 @@ func TestCompactHistory(t *testing.T) {
 		}
 	}
 	// A second pass over the compacted history changes nothing.
-	if _, st2 := compactHistory(out, nil, 12000, 3); st2.Total != 0 {
+	if _, st2 := compactHistory(out, nil, 12000, 3, 2); st2.Total != 0 {
 		t.Fatalf("second pass elided %d more", st2.Total)
 	}
 }
@@ -95,7 +95,7 @@ func TestCompactHistoryIsStableAsTheConversationGrows(t *testing.T) {
 			var prev []llm.Message
 			requests, changed := 0, 0
 			for end := 2; end <= len(tc.msgs); end += 2 { // each request: history up to a tool result
-				out, st := compactHistory(tc.msgs[:end], nil, 12000, 3)
+				out, st := compactHistory(tc.msgs[:end], nil, 12000, 3, 2)
 				requests++
 				rewrote := false
 				for i, m := range prev {
@@ -129,48 +129,58 @@ func TestCompactHistoryIsStableAsTheConversationGrows(t *testing.T) {
 
 // When stubbing results is not enough, assistant messages of earlier turns lose
 // their reasoning, signatures and long arguments (still valid JSON, same call
-// ids); the current turn's stay whole.
+// ids); the newest keepTurns turns stay whole.
 func TestCompactHistoryTrimsEarlierTurns(t *testing.T) {
 	big := strings.Repeat("r", 8000)
 	args := `{"code":"` + strings.Repeat("a", 4000) + `"}`
 	sig := json.RawMessage(`{"google":{"thought_signature":"` + strings.Repeat("s", 2000) + `"}}`)
-	turn := func(msgs []llm.Message, prompt string, steps int) []llm.Message {
-		msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: prompt})
-		for i := range steps {
-			id := fmt.Sprintf("%s%d", prompt, i)
+	msgs := []llm.Message{{Role: llm.RoleSystem, Content: "sys"}}
+	var starts []int // each turn's user message
+	// ~3.5k tokens a step: turn a (4 steps) alone does not get 28k down to the
+	// 7.2k target, so a keepTurns that is ignored shows as a trimmed turn b.
+	for _, tn := range []struct {
+		prompt string
+		steps  int
+	}{{"a", 4}, {"b", 2}, {"c", 2}} {
+		starts = append(starts, len(msgs))
+		msgs = append(msgs, llm.Message{Role: llm.RoleUser, Content: tn.prompt})
+		for i := range tn.steps {
+			id := fmt.Sprintf("%s%d", tn.prompt, i)
 			msgs = append(msgs,
 				llm.Message{Role: llm.RoleAssistant, ReasoningContent: big, ToolCalls: []llm.ToolCall{{ID: id, Function: llm.FunctionCall{Name: "run_js", Arguments: args}, ExtraContent: sig}}},
 				llm.Message{Role: llm.RoleTool, ToolCallID: id, Name: "run_js", Content: "ok"}) // too small to stub
 		}
-		return msgs
 	}
-	msgs := turn(turn([]llm.Message{{Role: llm.RoleSystem, Content: "sys"}}, "a", 4), "b", 2)
-	current := len(msgs) - 4 // the second turn's two steps
-	out, st := compactHistory(msgs, nil, 12000, 0)
-	if st.Trimmed == 0 || st.Elided != 0 {
-		t.Fatalf("stats %+v", st)
-	}
-	if msgs[2].ReasoningContent != big {
-		t.Fatal("input slice was modified")
-	}
-	for i, m := range out {
-		if m.Role != llm.RoleAssistant {
-			continue
-		}
-		tc := m.ToolCalls[0]
-		if tc.ID != msgs[i].ToolCalls[0].ID || !json.Valid([]byte(tc.Function.Arguments)) {
-			t.Fatalf("message %d: call %+v", i, tc)
-		}
-		trimmed := m.ReasoningContent == "" && tc.ExtraContent == nil && len(tc.Function.Arguments) < compactMinChars
-		if i >= current && (m.ReasoningContent != big || tc.Function.Arguments != args || tc.ExtraContent == nil) {
-			t.Fatalf("message %d of the current turn was trimmed", i)
-		}
-		if i == 2 && !trimmed { // the oldest goes first
-			t.Fatalf("oldest call kept %+v", m)
-		}
-	}
-	if _, st2 := compactHistory(out, nil, 12000, 0); st2.Total != 0 {
-		t.Fatalf("second pass trimmed %d more", st2.Total)
+	for _, keepTurns := range []int{1, 2, 3} {
+		t.Run(fmt.Sprint(keepTurns), func(t *testing.T) {
+			protected := starts[len(starts)-keepTurns]
+			out, st := compactHistory(msgs, nil, 12000, 0, keepTurns)
+			if (st.Total == 0) != (keepTurns == 3) {
+				t.Fatalf("stats %+v", st)
+			}
+			if msgs[2].ReasoningContent != big {
+				t.Fatal("input slice was modified")
+			}
+			for i, m := range out {
+				if m.Role != llm.RoleAssistant {
+					continue
+				}
+				tc := m.ToolCalls[0]
+				if tc.ID != msgs[i].ToolCalls[0].ID || !json.Valid([]byte(tc.Function.Arguments)) {
+					t.Fatalf("message %d: call %+v", i, tc)
+				}
+				trimmed := m.ReasoningContent == "" && tc.ExtraContent == nil && len(tc.Function.Arguments) < compactMinChars
+				if i > protected && (m.ReasoningContent != big || tc.Function.Arguments != args || tc.ExtraContent == nil) {
+					t.Fatalf("message %d of a protected turn was trimmed", i)
+				}
+				if i == 2 && !trimmed && keepTurns < 3 { // the oldest goes first
+					t.Fatalf("oldest call kept %+v", m)
+				}
+			}
+			if _, st2 := compactHistory(out, nil, 12000, 0, keepTurns); st2.Total != 0 {
+				t.Fatalf("second pass trimmed %d more", st2.Total)
+			}
+		})
 	}
 }
 
@@ -189,12 +199,12 @@ func TestCompactHistoryKeepsUnreadResults(t *testing.T) {
 		}
 	}
 	step() // 12 parallel results, ~24k tokens, keep is only 2
-	if _, st := compactHistory(msgs, nil, 12000, 2); st.Total != 0 {
+	if _, st := compactHistory(msgs, nil, 12000, 2, 2); st.Total != 0 {
 		t.Fatalf("stubbed %d results the model never saw", st.Total)
 	}
 	first := len(msgs)
 	step()
-	out, st := compactHistory(msgs, nil, 12000, 2)
+	out, st := compactHistory(msgs, nil, 12000, 2, 2)
 	if st.Total != 12 {
 		t.Fatalf("the first step's results should now be stubbed: %+v", st)
 	}
@@ -206,18 +216,18 @@ func TestCompactHistoryKeepsUnreadResults(t *testing.T) {
 }
 
 func TestCompactLeavesSmallResultsAndDisabled(t *testing.T) {
-	if _, st := compactHistory(history(10, 100), nil, 1, 0); st.Total != 0 {
+	if _, st := compactHistory(history(10, 100), nil, 1, 0, 2); st.Total != 0 {
 		t.Fatal("results under the minimum size must stay")
 	}
-	if _, st := compactHistory(history(10, 8000), nil, 0, 0); st.Total != 0 {
+	if _, st := compactHistory(history(10, 8000), nil, 0, 0, 2); st.Total != 0 {
 		t.Fatal("threshold 0 disables compaction")
 	}
 }
 
 func TestCompactionConfigDefaultsAndWindowCap(t *testing.T) {
 	var c config.CompactionConfig
-	if c.Threshold() != 150000 || c.Keep() != 8 {
-		t.Fatalf("defaults %d/%d", c.Threshold(), c.Keep())
+	if c.Threshold() != 150000 || c.Keep() != 8 || c.KeepTurns() != 2 {
+		t.Fatalf("defaults %d/%d/%d", c.Threshold(), c.Keep(), c.KeepTurns())
 	}
 	off := false
 	if (config.CompactionConfig{Enabled: &off}).Threshold() != 0 {

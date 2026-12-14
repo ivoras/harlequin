@@ -27,9 +27,9 @@ type compactStats struct {
 // dropped, long tool-call arguments replaced by a small JSON stub). Only those
 // fields change: ToolCallID/Name and call ids stay, so every tool call still has
 // its result and providers accept the request. msgs is not modified (the result
-// is a copy when anything changed). Earlier turns only for tier 2: a provider
-// may validate the current turn's signatures, and the model is still using its
-// own reasoning there.
+// is a copy when anything changed). Tier 2 leaves the newest keepTurns turns
+// whole (at least the current one: a provider may validate its signatures, and
+// the model is still using its own reasoning there).
 //
 // It is a stateless replay of the whole conversation, not a check of the
 // current size: it walks msgs and, at every point where a request was sent (just
@@ -49,7 +49,7 @@ type compactStats struct {
 //
 // At each point the newest keep tool results stay whole, and so do the results
 // of the step that just ran: the model has not read those yet.
-func compactHistory(msgs []llm.Message, tools []llm.Tool, threshold, keep int) ([]llm.Message, compactStats) {
+func compactHistory(msgs []llm.Message, tools []llm.Tool, threshold, keep, keepTurns int) ([]llm.Message, compactStats) {
 	st := compactStats{}
 	if threshold <= 0 {
 		return msgs, st
@@ -57,13 +57,14 @@ func compactHistory(msgs []llm.Message, tools []llm.Tool, threshold, keep int) (
 	if keep < 0 {
 		keep = 0
 	}
+	keepTurns = max(keepTurns, 1)
 	target, minBatch := threshold*6/10, threshold/10
 	est := llm.EstimateMessagesTokens(nil, tools)
 	out := msgs
 	copied := false
 	var results, calls []int     // tool / assistant messages so far, oldest first
 	nextResult, nextCall := 0, 0 // the ones before are done (compacted or not worth it)
-	callsBefore := 0             // calls[:callsBefore] belong to earlier turns
+	var turns []int              // len(calls) at each user message: where each turn's calls start
 	lastAsst := -1
 	point := func() {
 		st.Elided, st.Trimmed, st.CharsFreed, st.TokensBefore = 0, 0, 0, est
@@ -87,6 +88,10 @@ func compactHistory(msgs []llm.Message, tools []llm.Tool, threshold, keep int) (
 				if m, ok := stubResult(out[results[r]]); ok {
 					try(results[r], m)
 				}
+			}
+			callsBefore := 0 // calls of the turns older than the newest keepTurns
+			if len(turns) >= keepTurns {
+				callsBefore = turns[len(turns)-keepTurns]
 			}
 			c := nextCall
 			for ; c < callsBefore && e > target; c++ {
@@ -120,7 +125,7 @@ func compactHistory(msgs []llm.Message, tools []llm.Tool, threshold, keep int) (
 			lastAsst = i
 			calls = append(calls, i)
 		case llm.RoleUser:
-			callsBefore = len(calls)
+			turns = append(turns, len(calls))
 		}
 		est += llm.EstimateMessageTokens(m)
 		if m.Role == llm.RoleTool {

@@ -428,6 +428,9 @@ type CompactionConfig struct {
 	ThresholdTokens int `yaml:"threshold_tokens"`
 	// KeepToolResults is how many of the newest tool results stay intact (default 8).
 	KeepToolResults int `yaml:"keep_tool_results"`
+	// TurnsToKeep is how many of the newest turns (the current one included)
+	// keep their reasoning and tool-call arguments whole (default 2, at least 1).
+	TurnsToKeep int `yaml:"keep_turns"`
 }
 
 // Threshold returns the trigger size in tokens, 0 when compaction is disabled.
@@ -447,6 +450,14 @@ func (c CompactionConfig) Keep() int {
 		return c.KeepToolResults
 	}
 	return 8
+}
+
+// KeepTurns returns how many newest turns are never trimmed.
+func (c CompactionConfig) KeepTurns() int {
+	if c.TurnsToKeep > 0 {
+		return c.TurnsToKeep
+	}
+	return 2
 }
 
 // AutoTitleConfig controls the background session auto-titler.

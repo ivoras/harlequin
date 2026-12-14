@@ -286,6 +286,7 @@ func main() {
 		MaxSteps:            cfg.Agent.MaxSteps,
 		CompactThreshold:    cfg.Agent.Compaction.Threshold(),
 		CompactKeep:         cfg.Agent.Compaction.Keep(),
+		CompactKeepTurns:    cfg.Agent.Compaction.KeepTurns(),
 		Vision:              cfg.ChatVision(),
 		Email:               emailSender,
 		Temperature:         cfg.Agent.TemperatureValue(),
