@@ -186,8 +186,11 @@ breakdown.
 **Very long conversations.** As a conversation grows, the assistant stops
 re-reading old tool output and its own earlier reasoning in full (you see
 everything as before). If it still outgrows what the model can read at once,
-its oldest part is replaced, for the assistant, by a summary: you get an alert
-saying so, and the transcript shows a divider ("Messages above were
+its oldest part is replaced, for the assistant, by a summary. Writing it can take
+a minute or more; meanwhile the progress line under the conversation shows how
+far it got ("Summarizing earlier conversation: reading ~420k tokens, about 1 min
+left…", then the words written so far; the time is an estimate). Then you get an
+alert saying so, and the transcript shows a divider ("Messages above were
 summarized…") that opens to the summary itself. Nothing is deleted, but the
 assistant no longer sees those messages word for word, so details from them
 may be lost and its answers about that earlier work may be less accurate.

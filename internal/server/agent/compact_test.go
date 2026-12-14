@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/ivoras/harlequin/internal/server/config"
 	"github.com/ivoras/harlequin/internal/server/jsrun"
@@ -442,6 +443,17 @@ func TestRunSummarizesOldTurnsPastTheWindow(t *testing.T) {
 	}) {
 		t.Fatal("no context_summarized event keeping 2 turns")
 	}
+	// Progress: reading, then writing, then cleared.
+	var status []string
+	for _, e := range events {
+		if e.Type == types.SSEStatus {
+			status = append(status, e.Text)
+		}
+	}
+	if len(status) < 3 || !strings.HasPrefix(status[0], "Summarizing earlier conversation: reading") ||
+		!slices.ContainsFunc(status, func(s string) bool { return strings.Contains(s, "writing the summary, 1 words") }) || status[len(status)-1] != "" {
+		t.Fatalf("status events %q", status)
+	}
 	withUser(func(udb *sql.DB) {
 		// The listing keeps every message and marks the summary right after the
 		// second turn's reply.
@@ -459,5 +471,27 @@ func TestRunSummarizesOldTurnsPastTheWindow(t *testing.T) {
 	withUser(func(udb *sql.DB) { _, _ = sessions.ClearMessages(ctx, udb, sessID) })
 	if req := run("fresh"); strings.Contains(req[0].Content, "SUMMARY") {
 		t.Fatal("a cleared session kept the summary of its deleted messages")
+	}
+}
+
+// The reading estimate counts down from the prefill speed, then admits it is
+// late; with no measured speed there is no estimate.
+func TestSummaryProgressLine(t *testing.T) {
+	start := time.Unix(1000, 0)
+	for _, tc := range []struct {
+		eta, at time.Duration
+		phase   string
+		want    string
+	}{
+		{90 * time.Second, 0, "reading", "S: reading ~420k tokens, about 2 min left…"},
+		{90 * time.Second, 62 * time.Second, "reading", "S: reading ~420k tokens, about 30 s left…"},
+		{90 * time.Second, 95 * time.Second, "reading", "S: reading ~420k tokens, taking longer than estimated…"},
+		{0, 0, "reading", "S: reading ~420k tokens…"},
+		{0, 12 * time.Second, "thinking", "S: thinking (15 s)…"},
+	} {
+		p := &summaryProgress{label: "S", tokens: 420_000, eta: tc.eta, start: start, since: start, phase: tc.phase}
+		if got := p.render(start.Add(tc.at)); got != tc.want {
+			t.Errorf("%s at %s: %q", tc.phase, tc.at, got)
+		}
 	}
 }

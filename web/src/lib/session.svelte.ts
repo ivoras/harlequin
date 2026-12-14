@@ -379,9 +379,13 @@ class SessionController {
         if (h && h.session_id === this.currentId && (h.project_id ?? 0) === this.projectID) wornHat.set(h.hat);
         break;
       }
+      case SSE.Status:
+        this.ppLabel = ev.text || "";
+        break;
       case SSE.ContextSummarized: {
         // One divider: before the newest kept_turns user messages (a replay of
         // the event, or a newer summary, replaces the old one).
+        this.ppLabel = "";
         this.items = this.items.filter((it) => it.kind !== "summary");
         let left = ev.kept_turns || 1;
         let at = 0; // fewer user messages shown than kept: all of it is kept

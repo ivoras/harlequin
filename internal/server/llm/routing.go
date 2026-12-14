@@ -109,6 +109,15 @@ func (r *RoutingProvider) ContextMax(model string) int {
 	return ContextMax(model, r.contextWindows)
 }
 
+// PrefillRate is the recent average prompt-processing speed (tokens/s) of the
+// provider serving model ("" = default); 0 before any sample.
+func (r *RoutingProvider) PrefillRate(model string) float64 {
+	if o := r.order(ChatRequest{Model: model}); len(o) > 0 {
+		return r.providers[o[0]].ppAvg.avg()
+	}
+	return 0
+}
+
 // Name identifies the router.
 func (r *RoutingProvider) Name() string { return "router" }
 

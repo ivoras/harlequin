@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"log"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/ivoras/harlequin/internal/server/llm"
 	"github.com/ivoras/harlequin/internal/server/sessionlog"
@@ -95,8 +97,14 @@ func (a *Agent) summarizeOldTurns(ctx context.Context, rc *runContext, s *sessio
 	}
 	part := s.history[s.from:cut]
 	text := s.text
-	for _, chunk := range transcriptChunks(part, a.summaryChunkTokens()) {
-		next, err := a.summarizeChunk(ctx, text, chunk)
+	chunks := transcriptChunks(part, a.summaryChunkTokens())
+	defer rc.emit(types.StreamEvent{Type: types.SSEStatus}) // clear the progress line, whatever happens
+	for i, chunk := range chunks {
+		label := "Summarizing earlier conversation"
+		if len(chunks) > 1 {
+			label += fmt.Sprintf(" (part %d of %d)", i+1, len(chunks))
+		}
+		next, err := a.summarizeChunk(ctx, text, chunk, label, rc.emit)
 		if err != nil || strings.TrimSpace(next) == "" {
 			log.Printf("agent: session %d: summarising %d messages failed: %v", rc.sessionID, len(part), err)
 			return msgs, false
@@ -147,20 +155,131 @@ func (a *Agent) summaryChunkTokens() int {
 	return 64000
 }
 
-func (a *Agent) summarizeChunk(ctx context.Context, summary, chunk string) (string, error) {
+// summarizeChunk streams one aux call, reporting its progress as status events
+// headed by label (see summaryProgress).
+func (a *Agent) summarizeChunk(ctx context.Context, summary, chunk, label string, emit EmitFunc) (string, error) {
 	user := "Conversation part to summarise:\n\n" + chunk
 	if summary != "" {
 		user = "Summary of the conversation before this part:\n\n" + summary + "\n\n---\n\n" + user + "\n\nWrite the updated summary, covering both."
 	}
-	text, _, err := a.completeOnce(ctx, llm.ChatRequest{
+	req := llm.ChatRequest{
 		Model: a.BackgroundModel,
 		Messages: []llm.Message{
 			{Role: llm.RoleSystem, Content: summarySystemPrompt},
 			{Role: llm.RoleUser, Content: user},
 		},
 		Temperature: new(0.2),
-	})
-	return text, err
+	}
+	p := &summaryProgress{label: label, tokens: llm.EstimateMessagesTokens(req.Messages, nil), start: time.Now()}
+	if a.PrefillRate != nil {
+		if rate := a.PrefillRate(a.BackgroundModel); rate > 0 {
+			p.eta = time.Duration(float64(p.tokens) / rate * float64(time.Second))
+		}
+	}
+	p.emit = func(s string) { emit(types.StreamEvent{Type: types.SSEStatus, Text: s}) }
+	p.update("reading", 0)
+	stop := make(chan struct{})
+	var ticking sync.WaitGroup
+	defer func() { close(stop); ticking.Wait() }() // no status may land after the caller's clear
+	ticking.Add(1)
+	go func() { // the countdown and the word count move between stream chunks too
+		defer ticking.Done()
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				p.flush()
+			}
+		}
+	}()
+
+	stream, err := a.Provider.Chat(ctx, req)
+	if err != nil {
+		return "", err
+	}
+	var text strings.Builder
+	for c := range stream {
+		if c.Err != nil {
+			return "", c.Err
+		}
+		switch {
+		case c.TextDelta != "":
+			text.WriteString(c.TextDelta)
+			p.update("writing", len(strings.Fields(text.String())))
+		case c.ThinkingDelta != "" && text.Len() == 0:
+			p.update("thinking", 0)
+		}
+	}
+	return text.String(), nil
+}
+
+// summaryProgress renders a summary call's progress line: reading (counting
+// down the estimate from the model's recent prefill speed), thinking (elapsed),
+// writing (words so far). A phase change is sent at once; the ticker sends
+// countdown and word-count changes.
+type summaryProgress struct {
+	mu           sync.Mutex
+	emit         func(string)
+	label        string
+	tokens       int
+	eta          time.Duration // 0 = no estimate
+	start, since time.Time     // call start; current phase start
+	phase        string
+	words        int
+	sent         string
+}
+
+func (p *summaryProgress) update(phase string, words int) {
+	p.mu.Lock()
+	changed := phase != p.phase
+	if changed {
+		p.phase, p.since = phase, time.Now()
+	}
+	p.words = words
+	p.mu.Unlock()
+	if changed {
+		p.flush()
+	}
+}
+
+func (p *summaryProgress) flush() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if s := p.render(time.Now()); s != p.sent {
+		p.sent = s
+		p.emit(s)
+	}
+}
+
+func (p *summaryProgress) render(now time.Time) string {
+	var what string
+	switch p.phase {
+	case "reading":
+		what = fmt.Sprintf("reading ~%dk tokens", (p.tokens+500)/1000)
+		if p.eta > 0 {
+			if left := p.eta - now.Sub(p.start); left > 0 {
+				what += ", about " + roughDuration(left) + " left"
+			} else {
+				what += ", taking longer than estimated"
+			}
+		}
+	case "thinking":
+		what = "thinking (" + roughDuration(now.Sub(p.since)) + ")"
+	default:
+		what = fmt.Sprintf("writing the summary, %d words", p.words)
+	}
+	return p.label + ": " + what + "…"
+}
+
+// roughDuration: 5-second steps under a minute, whole minutes (rounded up) above.
+func roughDuration(d time.Duration) string {
+	if d < time.Minute {
+		return fmt.Sprintf("%d s", max(5, int(d.Seconds()+4)/5*5))
+	}
+	return fmt.Sprintf("%d min", int((d+time.Minute-1)/time.Minute))
 }
 
 // transcriptChunks renders msgs as plain text, split into pieces of at most

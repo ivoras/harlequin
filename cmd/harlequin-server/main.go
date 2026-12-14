@@ -300,6 +300,7 @@ func main() {
 		NotifyDispatch:      dispatch,
 		Presence:            presenceTracker,
 		ContextMax:          router.ContextMax,
+		PrefillRate:         router.PrefillRate,
 		OrgLanguage:         cfg.Server.OrgLanguage,
 	}
 

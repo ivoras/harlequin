@@ -125,6 +125,9 @@ type Agent struct {
 	// userDB is the caller's open per-user database.
 	// ContextMax, if set, returns the model's max context window in tokens.
 	ContextMax func(model string) int
+	// PrefillRate, if set, returns the model's recent prompt-processing speed
+	// (tokens/s, 0 = unknown); it drives the summary's time estimate.
+	PrefillRate func(model string) float64
 	// PDFPages reads and copies pages of existing PDFs (pdf_pages, and exact
 	// page numbers for check_text); nil when PDFium failed to start.
 	PDFPages *pdfextract.Extractor

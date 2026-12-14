@@ -448,7 +448,11 @@ func (m *Model) handleStreamEvent(ev types.StreamEvent) (tea.Model, tea.Cmd) {
 	case types.SSEError:
 		m.appendBlock("error", ev.Error)
 	case types.SSEContextSummarized:
+		m.ppProgress = ""
 		m.placeSummary(ev.Text, ev.KeptTurns)
+	case types.SSEStatus:
+		m.ppProgress = strings.TrimSuffix(ev.Text, "…") // the indicator adds its own
+		m.refreshViewport()
 	case types.SSEHatChanged:
 		// Another client or member (or the agent's wear_hat) changed this session's hat.
 		if h := ev.HatChange; h != nil && h.SessionID == m.sessionID && h.ProjectID == m.activeProjectID {

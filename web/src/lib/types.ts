@@ -129,6 +129,7 @@ export const SSE = {
   HatChanged: "hat_changed",
   Chat: "chat",
   ContextSummarized: "context_summarized",
+  Status: "status", // what a running turn is busy with ("" clears)
 } as const;
 
 // Client→server frame types (WSClientMessage.type).

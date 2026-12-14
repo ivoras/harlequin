@@ -584,6 +584,10 @@ const (
 	// is the summary); clients put a divider before the newest KeptTurns user
 	// messages, replacing any earlier one.
 	SSEContextSummarized = "context_summarized"
+	// SSEStatus: what a running turn is busy with when nothing streams (Text,
+	// e.g. "Summarizing earlier conversation…"); "" clears it. Clients show it
+	// in their progress line.
+	SSEStatus = "status"
 )
 
 // HatChange is the payload of an SSEHatChanged event. ProjectID 0 = a personal
