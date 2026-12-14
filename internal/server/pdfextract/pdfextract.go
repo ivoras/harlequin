@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/jpeg"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/klippa-app/go-pdfium/requests"
 	"github.com/klippa-app/go-pdfium/responses"
 	"github.com/klippa-app/go-pdfium/webassembly"
+	"github.com/tetratelabs/wazero"
 )
 
 // Extractor owns a PDFium worker pool. It is safe for concurrent use; the pool
@@ -25,11 +27,26 @@ type Extractor struct {
 }
 
 // New initialises the wasm PDFium pool. Close it on shutdown.
-func New() (*Extractor, error) {
+func New() (*Extractor, error) { return NewCached("") }
+
+// NewCached is New with wazero's compiled code kept in cacheDir ("" = none):
+// compiling PDFium takes ~4 s, loading it from the cache ~0.1 s, so only the
+// first start after a wazero upgrade pays (the cache is keyed by its version).
+// An unusable cacheDir is logged and skipped.
+func NewCached(cacheDir string) (*Extractor, error) {
+	rc := wazero.NewRuntimeConfig()
+	if cacheDir != "" {
+		if cache, err := wazero.NewCompilationCacheWithDir(cacheDir); err != nil {
+			log.Printf("pdfextract: compilation cache %s unusable, compiling every start: %v", cacheDir, err)
+		} else {
+			rc = rc.WithCompilationCache(cache)
+		}
+	}
 	pool, err := webassembly.Init(webassembly.Config{
-		MinIdle:  1,
-		MaxIdle:  1,
-		MaxTotal: 1,
+		MinIdle:       1,
+		MaxIdle:       1,
+		MaxTotal:      1,
+		RuntimeConfig: rc,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("pdfextract: init wasm pdfium: %w", err)

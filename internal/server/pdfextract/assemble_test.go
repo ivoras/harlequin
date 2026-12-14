@@ -3,6 +3,8 @@ package pdfextract
 import (
 	"bytes"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -80,5 +82,29 @@ func TestAssemble(t *testing.T) {
 	}
 	if _, err := e.Assemble([][]byte{[]byte("not a pdf")}, [][]PagePart{{{Source: 0, Pages: []int{1}}}}); err == nil {
 		t.Error("a broken source must be an error")
+	}
+}
+
+// The compilation cache fills on first use and serves the next start; a cache
+// directory that can't be used only costs the speed-up.
+func TestNewCached(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "wazero")
+	notADir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notADir, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, dir string }{{"empty cache", dir}, {"filled cache", dir}, {"unusable", notADir}} {
+		e, err := NewCached(tc.dir)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		text, _, err := e.Text(testPDF("C", 1))
+		e.Close()
+		if err != nil || !strings.Contains(text, "C page 1") {
+			t.Fatalf("%s: text %q (%v)", tc.name, text, err)
+		}
+		if entries, _ := os.ReadDir(dir); len(entries) == 0 {
+			t.Fatalf("%s: nothing cached in %s", tc.name, dir)
+		}
 	}
 }
