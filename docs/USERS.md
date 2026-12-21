@@ -85,8 +85,9 @@ Project and shared content they contributed stays.
 
 - **First owner**: `./bin/harlequin-server createuser --config server.yaml
   --owner --password <pw> owner@example.com` (see the README).
-- **Created by an owner**: Settings → Users, or `createuser` (`--admin` /
-  `--owner` for elevated roles).
+- **Created by an owner**: Settings → Users (**Bulk add users** creates many
+  at once from a pasted list of emails, e-mailing each a generated password),
+  or `createuser` (`--admin` / `--owner` for elevated roles).
 - **Self-registration** (if `auth.allow_registration`, default on): sign up
   with an email and password, confirm with an emailed 6-digit code. Self-
   registered accounts are always `user`; an owner can promote them later.

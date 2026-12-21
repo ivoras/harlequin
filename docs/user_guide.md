@@ -225,7 +225,10 @@ its left edge to resize it) has up to three tabs:
   signed out everywhere else.
 - **Users** (owners only) — add accounts, change roles, reset passwords,
   delete accounts. When the server can send e-mail, a checkbox e-mails a new or
-  reset password straight to the user. The server always keeps at least one
+  reset password straight to the user. **Bulk add users** takes a pasted list
+  of e-mail addresses (one per line) and a role, creates each account with a
+  generated password and e-mails it (needs e-mail configured on the server);
+  addresses that fail, such as duplicates, stay in the box with the reason. The server always keeps at least one
   owner, and you can't delete your own account.
 - **Hats** — view hats and what they overlay; create your own personal hats
   (owners/admins can also create shared ones) and edit the ones you may edit.

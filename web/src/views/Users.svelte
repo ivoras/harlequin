@@ -175,7 +175,7 @@
         </span>
       {/if}
       <span class="spacer"></span>
-      <button class="small" onclick={() => { showBulk = true; bulkLog = []; }}>Bulk add user</button>
+      <button class="small" onclick={() => { showBulk = true; bulkLog = []; }}>Bulk add users</button>
       <button class="primary small" onclick={() => (showAdd = !showAdd)}>+ Add user</button>
     </div>
 
