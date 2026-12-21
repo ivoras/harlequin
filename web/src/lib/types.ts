@@ -130,6 +130,7 @@ export const SSE = {
   Chat: "chat",
   ContextSummarized: "context_summarized",
   Status: "status", // what a running turn is busy with ("" clears)
+  SlowLLM: "slow_llm", // the model provider is slow right now (text = the note)
 } as const;
 
 // Client→server frame types (WSClientMessage.type).

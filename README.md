@@ -322,7 +322,12 @@ If your models are served locally by llama.cpp, add `After=`/`Wants=` entries
 for those units (noted in the file).
 
 Each finished LLM call logs one `llm[<provider>]: done model=… prompt=… cached=…
-completion=… ttft_ms=… total_ms=… cost_usd=… ok=…` line (`-1` = not reported).
+completion=… ttft_ms=… total_ms=… cost_usd=… ok=… ttft_avg_1h_ms=… ttft_avg_1h_n=…`
+line (`-1` = not reported; the last two are the average first-token wait of that
+provider's previous calls in the last hour and how many calls it covers). When a
+call's wait is over 1.5x that average (and at least 5 s, with at least 5 calls to
+compare against), the user is told in the chat, at most once per turn, that the
+AI is responding slowly.
 `scripts/munin/harlequin_llm` is a munin plugin that graphs these (calls,
 tokens, latency, prompt-cache hit rate, provider-reported cost); install
 instructions are at the top of the script.

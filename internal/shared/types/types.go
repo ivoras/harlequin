@@ -592,7 +592,13 @@ const (
 	// e.g. "Summarizing earlier conversation…"); "" clears it. Clients show it
 	// in their progress line.
 	SSEStatus = "status"
+	// SSESlowLLM: the model provider took unusually long to start answering
+	// (Text is the note to show). Clients add it to the transcript as a muted line.
+	SSESlowLLM = "slow_llm"
 )
+
+// SlowLLMNotice is the text of an SSESlowLLM event.
+const SlowLLMNotice = "We've noticed the AI is responding slowly right now. This should resolve itself soon."
 
 // HatChange is the payload of an SSEHatChanged event. ProjectID 0 = a personal
 // session; Hat "" = taken off.

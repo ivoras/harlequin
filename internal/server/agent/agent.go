@@ -380,8 +380,9 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 	var haveSrvTimings bool
 
 	loopRetries := 0
-	streamRetries := 0 // consecutive transient mid-stream failures of the current step
-	answered := false  // the loop ended with a reply (or an ask_user), not by running out of steps
+	streamRetries := 0   // consecutive transient mid-stream failures of the current step
+	slowNoticed := false // the slow-provider note goes out at most once per turn
+	answered := false    // the loop ended with a reply (or an ask_user), not by running out of steps
 	repeats := repeatGuard{}
 	for step := 1; step <= a.MaxSteps; step++ {
 		rc.step = step
@@ -543,6 +544,10 @@ func (a *Agent) turn(ctx context.Context, rc *runContext, userContent string) (s
 				lastProvider = chunk.Provider
 				lastModel = chunk.Model
 				turnModel = lastModel
+				if chunk.SlowWait && !slowNoticed {
+					slowNoticed = true
+					emit(types.StreamEvent{Type: types.SSESlowLLM, Text: types.SlowLLMNotice})
+				}
 				if chunk.Usage != nil && chunk.Usage.PromptTokens > 0 {
 					turnContextTokens = chunk.Usage.PromptTokens
 				} else {

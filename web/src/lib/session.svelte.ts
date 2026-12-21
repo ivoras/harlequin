@@ -382,6 +382,9 @@ class SessionController {
       case SSE.Status:
         this.ppLabel = ev.text || "";
         break;
+      case SSE.SlowLLM:
+        this.items.push({ kind: "stats", text: ev.text || "" }); // muted line, like the turn stats
+        break;
       case SSE.ContextSummarized: {
         // One divider: before the newest kept_turns user messages (a replay of
         // the event, or a newer summary, replaces the old one).

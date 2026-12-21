@@ -450,6 +450,9 @@ func (m *Model) handleStreamEvent(ev types.StreamEvent) (tea.Model, tea.Cmd) {
 	case types.SSEContextSummarized:
 		m.ppProgress = ""
 		m.placeSummary(ev.Text, ev.KeptTurns)
+	case types.SSESlowLLM:
+		m.flushStreaming()
+		m.appendBlock("status", ev.Text)
 	case types.SSEStatus:
 		m.ppProgress = strings.TrimSuffix(ev.Text, "…") // the indicator adds its own
 		m.refreshViewport()

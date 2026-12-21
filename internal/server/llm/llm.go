@@ -195,6 +195,9 @@ type Chunk struct {
 	// TTFTMS (terminal chunk) is ms from request to the first delta of any kind,
 	// tool calls included; -1 if none arrived.
 	TTFTMS int64
+	// SlowWait (terminal chunk) is set when TTFTMS was well above this
+	// provider's average over the last hour: the provider is being slow.
+	SlowWait bool
 	// Err carries a streaming error.
 	Err error
 }
@@ -234,8 +237,9 @@ type OpenAICompatible struct {
 	model          string
 	local          bool // served on this machine (see Local)
 	client         *http.Client
-	ppAvg          *ppTracker // rolling prompt-processing rate, drives the dynamic timeout
-	returnProgress bool       // request llama.cpp prompt-processing progress events
+	ppAvg          *ppTracker  // rolling prompt-processing rate, drives the dynamic timeout
+	ttftAvg        ttftTracker // first-token waits of the last hour, for the slow-provider notice
+	returnProgress bool        // request llama.cpp prompt-processing progress events
 	modelOpts      map[string]ModelOptions
 }
 
@@ -471,7 +475,15 @@ func (p *OpenAICompatible) readStream(resp *http.Response, model string, out cha
 
 	flush := func(streamErr error) {
 		p.recordPP(usage, timings, start, firstContentAt)
-		logCallStats(p.name, resolvedModel, usage, start, firstDeltaAt, streamErr)
+		// Judge this call against the hour before it, then add it to the window.
+		now := time.Now()
+		avg, avgN := p.ttftAvg.avg(now)
+		wait := firstDeltaAt.Sub(start)
+		slow := streamErr == nil && !firstDeltaAt.IsZero() && isSlowWait(wait, avg, avgN)
+		if streamErr == nil && !firstDeltaAt.IsZero() {
+			p.ttftAvg.add(now, wait)
+		}
+		logCallStats(p.name, resolvedModel, usage, start, firstDeltaAt, streamErr, avg, avgN)
 		calls := make([]ToolCall, 0, len(order))
 		for _, idx := range order {
 			calls = append(calls, *toolAcc[idx])
@@ -480,7 +492,7 @@ func (p *OpenAICompatible) readStream(resp *http.Response, model string, out cha
 		if !firstDeltaAt.IsZero() {
 			ttft = firstDeltaAt.Sub(start).Milliseconds()
 		}
-		out <- Chunk{ToolCalls: calls, Usage: usage, Timings: timings, Provider: p.name, Model: resolvedModel, Done: true, Err: streamErr, TTFTMS: ttft}
+		out <- Chunk{ToolCalls: calls, Usage: usage, Timings: timings, Provider: p.name, Model: resolvedModel, Done: true, Err: streamErr, TTFTMS: ttft, SlowWait: slow}
 	}
 
 	for scanner.Scan() {
@@ -567,11 +579,13 @@ func (p *OpenAICompatible) readStream(resp *http.Response, model string, out cha
 // logCallStats writes one key=value line per finished LLM call (parsed by the
 // munin plugin; keep the keys stable). ttft_ms is -1 when no delta arrived;
 // token fields and cost_usd are -1 when the provider didn't report them.
-func logCallStats(provider, model string, u *Usage, start, firstDelta time.Time, streamErr error) {
-	log.Print(formatCallStats(provider, model, u, time.Since(start), firstDelta.Sub(start), !firstDelta.IsZero(), streamErr))
+// ttft_avg_1h_ms/_n are the mean first-token wait (and its sample count) of this
+// provider's previous calls in the last hour, excluding this one; 0/0 = none.
+func logCallStats(provider, model string, u *Usage, start, firstDelta time.Time, streamErr error, avg time.Duration, avgN int) {
+	log.Print(formatCallStats(provider, model, u, time.Since(start), firstDelta.Sub(start), !firstDelta.IsZero(), streamErr, avg, avgN))
 }
 
-func formatCallStats(provider, model string, u *Usage, total, ttft time.Duration, haveTTFT bool, streamErr error) string {
+func formatCallStats(provider, model string, u *Usage, total, ttft time.Duration, haveTTFT bool, streamErr error, ttftAvg time.Duration, ttftAvgN int) string {
 	prompt, cached, completion := -1, -1, -1
 	cost := -1.0
 	if u != nil {
@@ -584,8 +598,9 @@ func formatCallStats(provider, model string, u *Usage, total, ttft time.Duration
 	if haveTTFT {
 		ttftMS = ttft.Milliseconds()
 	}
-	return fmt.Sprintf("llm[%s]: done model=%s prompt=%d cached=%d completion=%d ttft_ms=%d total_ms=%d cost_usd=%.8g ok=%t",
-		provider, model, prompt, cached, completion, ttftMS, total.Milliseconds(), cost, streamErr == nil)
+	return fmt.Sprintf("llm[%s]: done model=%s prompt=%d cached=%d completion=%d ttft_ms=%d total_ms=%d cost_usd=%.8g ok=%t ttft_avg_1h_ms=%d ttft_avg_1h_n=%d",
+		provider, model, prompt, cached, completion, ttftMS, total.Milliseconds(), cost, streamErr == nil,
+		ttftAvg.Milliseconds(), ttftAvgN)
 }
 
 // withoutReasoning returns msgs with every ReasoningContent cleared (a copy
