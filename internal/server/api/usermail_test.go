@@ -50,3 +50,28 @@ func TestPasswordEmailNeedsSMTP(t *testing.T) {
 		t.Fatalf("password changed despite the refused e-mail: %v", err)
 	}
 }
+
+// The owner's "add user" must not create a second account for an email that
+// exists, however it is cased or padded.
+func TestCreateUserRejectsDuplicateEmail(t *testing.T) {
+	d, err := db.Open(":memory:", db.System, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	st := auth.NewStore(d)
+	owner, _ := st.CreateUser(t.Context(), "o@x.io", "password1", "owner")
+	s := &Server{Auth: st, Email: email.New(email.Config{})}
+	for i, addr := range []string{"o@x.io", " O@X.io "} {
+		req := httptest.NewRequest("POST", "/users", strings.NewReader(`{"email":"`+addr+`","password":"password9"}`))
+		req = req.WithContext(auth.ContextWithUser(req.Context(), owner))
+		w := httptest.NewRecorder()
+		s.handleCreateUser(w, req)
+		if w.Code != http.StatusConflict {
+			t.Fatalf("case %d: got %d %s, want 409", i, w.Code, w.Body)
+		}
+	}
+	if users, _ := st.ListUsers(t.Context()); len(users) != 1 {
+		t.Fatalf("%d users, want 1", len(users))
+	}
+}

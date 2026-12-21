@@ -21,6 +21,11 @@
   let nPassword = $state("");
   let nSendEmail = $state(false);
   let canEmail = $state(false); // server has SMTP configured
+  let showBulk = $state(false);
+  let bulkText = $state("");
+  let bulkRole = $state("user");
+  let bulkBusy = $state(false);
+  let bulkLog = $state<string[]>([]);
   // Inline reset-password panel for one user.
   let resetFor = $state<number | null>(null);
   let rPassword = $state("");
@@ -75,6 +80,31 @@
     } catch (e) {
       toast((e as Error).message, "error");
     }
+  }
+
+  // One createUser call per address (no bulk endpoint); failed lines stay in the box.
+  async function bulkAdd() {
+    const emails = [...new Set(bulkText.split("\n").map((l) => l.trim().toLowerCase()).filter(Boolean))];
+    bulkBusy = true;
+    bulkLog = [];
+    const failed: string[] = [];
+    let ok = 0;
+    for (const email of emails) {
+      try {
+        await api.createUser({ email, password: genPassword(), role: bulkRole, send_email: true });
+        ok++;
+      } catch (e) {
+        failed.push(email);
+        bulkLog = [...bulkLog, `${email}: ${(e as Error).message}`];
+      }
+    }
+    bulkBusy = false;
+    bulkText = failed.join("\n");
+    await load();
+    if (!failed.length) {
+      showBulk = false;
+      toast(`created ${ok} user${ok === 1 ? "" : "s"} and e-mailed their passwords`);
+    } else toast(`created ${ok}, ${failed.length} failed`, "error");
   }
 
   async function setRole(u: User, role: string) {
@@ -133,6 +163,8 @@
   }
 </script>
 
+<svelte:window onkeydown={(e) => e.key === "Escape" && showBulk && !bulkBusy && (showBulk = false)} />
+
 <section class="panel">
   <div class="container col">
     <div class="row">
@@ -143,8 +175,32 @@
         </span>
       {/if}
       <span class="spacer"></span>
+      <button class="small" onclick={() => { showBulk = true; bulkLog = []; }}>Bulk add user</button>
       <button class="primary small" onclick={() => (showAdd = !showAdd)}>+ Add user</button>
     </div>
+
+    {#if showBulk}
+      <div class="modal-scrim" role="presentation" onclick={() => !bulkBusy && (showBulk = false)}></div>
+      <div class="modal" role="dialog" aria-modal="true" aria-label="Bulk add users">
+        <header><strong>Bulk add users</strong></header>
+        <div class="modal-body">
+          <div class="small">
+            Paste one email address per line. Each gets an account with the chosen role and a generated password, which is
+            <b>e-mailed to them</b>; you won't see the passwords.
+          </div>
+          {#if !canEmail}<div class="small danger">This server can't send e-mail (SMTP is not configured), so this isn't available.</div>{/if}
+          <select bind:value={bulkRole} disabled={bulkBusy} aria-label="Role for the new users">
+            {#each roles as r}<option value={r}>{r} — {roleHelp[r]}</option>{/each}
+          </select>
+          <textarea rows="10" placeholder="ana@example.com&#10;ivo@example.com" bind:value={bulkText} disabled={bulkBusy}></textarea>
+          {#each bulkLog as l}<div class="small danger">{l}</div>{/each}
+        </div>
+        <footer>
+          <button class="ghost" onclick={() => (showBulk = false)} disabled={bulkBusy}>Cancel</button>
+          <button class="primary" onclick={bulkAdd} disabled={bulkBusy || !canEmail || !bulkText.trim()}>{bulkBusy ? "Creating…" : "Create & e-mail"}</button>
+        </footer>
+      </div>
+    {/if}
 
     {#if issued}
       <div class="card col">
