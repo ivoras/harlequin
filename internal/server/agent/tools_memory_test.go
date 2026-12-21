@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ivoras/harlequin/internal/server/memory"
 	"github.com/ivoras/harlequin/internal/server/storage"
@@ -20,6 +21,10 @@ func TestRenderResultsIncludesIDAndSlotKey(t *testing.T) {
 	}})
 	if !strings.Contains(out, "[s.4 {organisation.name}]") {
 		t.Fatalf("got %q", out)
+	}
+	out = renderResults([]types.SearchResult{{ID: "u.1", Scope: "personal", Created: "2026-12-21", Expires: "2027-01-31", Content: "x"}})
+	if !strings.Contains(out, "[u.1 personal created 2026-12-21 expires 2027-01-31] x") {
+		t.Fatalf("dates: got %q", out)
 	}
 }
 
@@ -112,6 +117,15 @@ func TestSyncUserEmailKeepsOneMemory(t *testing.T) {
 		}
 		if got := memContents(t, udb); len(got) != 1 || got[0] != "b@x.io" {
 			t.Fatalf("memories = %v, want just b@x.io", got)
+		}
+		// Search hits carry the memory's dates (date only, no time).
+		exp := time.Now().UTC().AddDate(0, 0, 30)
+		if _, err := mem.Add(ctx, udb, types.CreateMemoryRequest{Scope: "user", Content: "Likes oolong tea", ExpiresAt: &exp}, 7); err != nil {
+			t.Fatal(err)
+		}
+		res, err := mem.SearchFused(ctx, udb, nil, "oolong", 7, 5)
+		if err != nil || len(res) != 1 || res[0].Created != time.Now().UTC().Format("2006-01-02") || res[0].Expires != exp.Format("2006-01-02") {
+			t.Fatalf("search = %+v err=%v", res, err)
 		}
 		return nil
 	})

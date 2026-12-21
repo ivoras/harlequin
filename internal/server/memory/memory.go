@@ -402,7 +402,8 @@ func (s *Store) SearchFusedAcross(ctx context.Context, userDB, projDB *sql.DB, f
 }
 
 // attachSourceDocs labels each hit that was derived from a document with that
-// document (SearchResult.Source), so the model can open or cite the original.
+// document (SearchResult.Source), so the model can open or cite the original,
+// and dates it (Created/Expires).
 func attachSourceDocs(ctx context.Context, mems []memDB, out []types.SearchResult) {
 	for i, r := range out {
 		prefix, num, _ := strings.Cut(r.ID, ".")
@@ -412,8 +413,12 @@ func attachSourceDocs(ctx context.Context, mems []memDB, out []types.SearchResul
 			}
 			var doc int64
 			var title string
-			if err := m.db.QueryRowContext(ctx, `SELECT COALESCE(m.source_doc, 0), COALESCE(d.title, '')
-				FROM memories m LEFT JOIN documents d ON d.id = m.source_doc WHERE m.id = ?`, num).Scan(&doc, &title); err == nil && doc > 0 {
+			// Timestamps are stored as "YYYY-MM-DD…": the first 10 characters are the date.
+			if err := m.db.QueryRowContext(ctx, `SELECT COALESCE(m.source_doc, 0), COALESCE(d.title, ''),
+				substr(m.created_at, 1, 10), COALESCE(substr(m.expires_at, 1, 10), '')
+				FROM memories m LEFT JOIN documents d ON d.id = m.source_doc WHERE m.id = ?`, num).Scan(&doc, &title, &out[i].Created, &out[i].Expires); err != nil {
+				break
+			} else if doc > 0 {
 				out[i].Source = "document " + docRefFor(r.ID, doc)
 				if title != "" {
 					out[i].Source += fmt.Sprintf(" %q", title)

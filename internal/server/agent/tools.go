@@ -1454,6 +1454,12 @@ func renderResults(res []types.SearchResult) string {
 		if len(r.SlotKeys) > 0 {
 			fmt.Fprintf(&sb, " {%s}", strings.Join(r.SlotKeys, ", "))
 		}
+		if r.Created != "" {
+			fmt.Fprintf(&sb, " created %s", r.Created)
+		}
+		if r.Expires != "" {
+			fmt.Fprintf(&sb, " expires %s", r.Expires)
+		}
 		fmt.Fprintf(&sb, "] %s", strings.TrimSpace(r.Content))
 		if r.Source != "" { // derived from a document: where to read more
 			fmt.Fprintf(&sb, " (from %s)", r.Source)

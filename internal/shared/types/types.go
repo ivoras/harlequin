@@ -886,6 +886,10 @@ type SearchResult struct {
 	// document hit; for a memory derived from a document, that document
 	// ("document p.12 \"Contract.pdf\""); empty for other memories.
 	Source string `json:"source,omitempty"`
+	// Created / Expires are a memory hit's creation and expiry dates
+	// (YYYY-MM-DD, no time); Expires is empty for one that never expires.
+	Created string `json:"created,omitempty"`
+	Expires string `json:"expires,omitempty"`
 	// Citation metadata (document hits only): the owning document, the 1-based
 	// page the chunk starts on (0 = unpaged), its mime, and whether the original
 	// file is stored (servable via GET /documents/{id}/file).

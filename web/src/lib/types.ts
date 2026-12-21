@@ -259,6 +259,8 @@ export interface MemoryConflict {
   resolved_at?: string;
 }
 export interface SearchResult {
+  created?: string; // memory hits: YYYY-MM-DD
+  expires?: string;
   id: string;
   content: string;
   slot_keys?: string[];
