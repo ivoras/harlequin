@@ -16,12 +16,31 @@ import (
 // and would pad results with noise. One word gives one expression; no words
 // give none.
 func Match(text string) []string {
-	words := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	split := func(s string) []string {
+		return strings.FieldsFunc(s, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	}
 	var all, long []string
-	for _, w := range words {
-		all = append(all, `"`+w+`"`)
-		if utf8.RuneCountInString(w) >= 3 {
-			long = append(long, `"`+w+`"`)
+	add := func(term string, isLong bool) {
+		all = append(all, `"`+term+`"`)
+		if isLong {
+			long = append(long, `"`+term+`"`)
+		}
+	}
+	// A balanced "…" segment is one phrase term (words must be adjacent); with an
+	// odd number of quotes the last one is stray and its tail is plain words.
+	parts := strings.Split(text, `"`)
+	quoted := len(parts)
+	if quoted%2 == 0 {
+		quoted--
+	}
+	for i, p := range parts {
+		words := split(p)
+		if i%2 == 1 && i < quoted && len(words) > 1 {
+			add(strings.Join(words, " "), true)
+			continue
+		}
+		for _, w := range words {
+			add(w, utf8.RuneCountInString(w) >= 3)
 		}
 	}
 	switch len(all) {
