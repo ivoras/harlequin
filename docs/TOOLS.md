@@ -53,6 +53,9 @@ answering, so the agent stays consistent across sessions.
 Searches personal + shared memory, plus the project's in a project session;
 `all_projects: true` also covers every project the user belongs to (hits there
 are labelled `mp<project>.N` and are read-only). See [docs/SCOPES.md](docs/SCOPES.md).
+Keyword and meaning search fused: memories containing all the query's words rank
+first, then those with any word of 3+ letters (punctuation is ignored). A few
+distinctive words work better than a sentence.
 **Example:** `memory_search({"query": "preferred currency"})`
 → ranked hits, each with a composite id (`mu.N`/`ms.N`/`mp.N`) and `slot_key` to use
 with `memory_change`/`memory_delete`. Memory ids start with `m` so they are never

@@ -127,6 +127,12 @@ func TestSyncUserEmailKeepsOneMemory(t *testing.T) {
 		if err != nil || len(res) != 1 || res[0].Created != time.Now().UTC().Format("2006-01-02") || res[0].Expires != exp.Format("2006-01-02") {
 			t.Fatalf("search = %+v err=%v", res, err)
 		}
+		// An extra word or punctuation in the query doesn't veto the match.
+		for _, q := range []string{"oolong tea preference", "oolong, tea?! (likes)"} {
+			if res, err := mem.SearchFused(ctx, udb, nil, q, 7, 5); err != nil || len(res) != 1 {
+				t.Fatalf("search %q = %+v err=%v", q, res, err)
+			}
+		}
 		return nil
 	})
 	if err != nil {

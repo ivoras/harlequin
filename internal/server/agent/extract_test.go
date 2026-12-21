@@ -160,6 +160,8 @@ func TestDocumentMemoriesFollowTheDocumentsScope(t *testing.T) {
 	})
 
 	// A document in the shared library is the one case that writes shared memory.
+	// New facts: identical text already stored for the user counts as known.
+	a.Provider = cannedProvider{reply: `{"memories":[{"content":"Pravilnik applies to all employees of Primjer d.o.o.","confidence":9}]}`, system: &system}
 	sharedDoc := ingest(mgr.Shared, "pravilnik.pdf")
 	if got := a.ExtractMemoriesFromDoc(ctx, 1, documents.ScopeShared, 0, sharedDoc, "pravilnik.pdf", "text"); !strings.HasSuffix(got, "shared)") {
 		t.Fatalf("shared document: stored %s", got)

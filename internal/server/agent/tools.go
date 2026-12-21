@@ -106,10 +106,10 @@ func (a *Agent) buildTools(ctx context.Context, rc *runContext) map[string]toolE
 	reg := map[string]toolEntry{}
 
 	reg["memory_search"] = toolEntry{
-		def: fnTool("memory_search", "Search the user's and shared memory and finds remembered facts, preferences, habits and information about the user and their environment. Each hit includes composite id (mu.N/ms.N) and slot_key when present — use those with memory_change or memory_delete. Pass all_projects: true to also search the memories of every project the user is a member of (hits there are labelled mp<project>.N, e.g. mp3.5, and are read-only from this session).", map[string]any{
+		def: fnTool("memory_search", "Search the user's and shared memory and finds remembered facts, preferences, habits and information about the user and their environment. Matches by keyword and by meaning: a few distinctive words (\"Earl Grey\", \"email\") work better than a whole sentence; memories containing all the words rank first, then those with any of them. No results means nothing matched — try fewer or different words before concluding there is no such memory. Each hit includes composite id (mu.N/ms.N) and slot_key when present — use those with memory_change or memory_delete. Pass all_projects: true to also search the memories of every project the user is a member of (hits there are labelled mp<project>.N, e.g. mp3.5, and are read-only from this session).", map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"query": map[string]any{"type": "string"},
+				"query": map[string]any{"type": "string", "description": "A few distinctive keywords, e.g. \"Earl Grey tea\"; not a full sentence"},
 				"all_projects": map[string]any{"type": "boolean",
 					"description": "Also search every project the user is a member of, not only the session's own"},
 			},
