@@ -1,9 +1,14 @@
 package agent
 
 import (
+	"context"
+	"database/sql"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/ivoras/harlequin/internal/server/memory"
+	"github.com/ivoras/harlequin/internal/server/storage"
 	"github.com/ivoras/harlequin/internal/shared/types"
 )
 
@@ -81,5 +86,36 @@ func TestPinProjectCitations(t *testing.T) {
 	want := `Fee cap "25 EUR" [d.p3.421] vs [d.p3.9]; keep [d.u.3], [d.s.7] and already-pinned [d.p5.11]; prose p.19 stays.`
 	if got != want {
 		t.Fatalf("got %q\nwant %q", got, want)
+	}
+}
+
+// The account's email is one personal memory under user.email: created once,
+// rewritten when the email changes, left alone (changed=false) when it is right.
+func TestSyncUserEmailKeepsOneMemory(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	mgr, err := storage.New(dir, filepath.Join(dir, "harlequin.db"), 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mgr.Close()
+	mem := memory.NewStore(mgr.Shared, crossCheckFakeEmbedder{dim: 4})
+	err = mgr.WithUser(ctx, 7, func(udb *sql.DB) error {
+		for i, c := range []struct {
+			email   string
+			changed bool
+		}{{"a@x.io", true}, {"a@x.io", false}, {"b@x.io", true}} {
+			got, err := mem.SyncUserEmail(ctx, udb, 7, c.email)
+			if err != nil || got != c.changed {
+				t.Fatalf("step %d: changed=%v err=%v, want changed=%v", i, got, err, c.changed)
+			}
+		}
+		if got := memContents(t, udb); len(got) != 1 || got[0] != "b@x.io" {
+			t.Fatalf("memories = %v, want just b@x.io", got)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

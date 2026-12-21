@@ -165,6 +165,7 @@ func main() {
 	if cfg.Memory.ConflictCheckEnabled() {
 		memStore.SetConflictJudge(llm.WithModel(router, cfg.AuxModel), cfg.Memory.ConflictCandidates)
 	}
+	authStore.SetOnCreate(emailMemory{store, memStore}.onCreate)
 	docStore := newDocStore(cfg, store, embedder)
 	sessStore := session.NewStore()
 	auditStore := audit.NewStore()

@@ -228,6 +228,20 @@ func (s *Store) WriteSlot(ctx context.Context, userDB *sql.DB, scope, key, conte
 	return keepID, false, nil
 }
 
+// UserEmailKey is the slot key of the personal memory holding the account's email.
+const UserEmailKey = "user.email"
+
+// SyncUserEmail makes the user's personal memory under UserEmailKey hold email:
+// created when missing, rewritten when different, untouched (no embedding call)
+// when already right. Call it whenever an account is created or its email changes.
+func (s *Store) SyncUserEmail(ctx context.Context, userDB *sql.DB, userID int64, email string) (changed bool, err error) {
+	if rows := s.userMem(userDB).slotsForKey(ctx, UserEmailKey); len(rows) == 1 && rows[0].value == email {
+		return false, nil
+	}
+	_, _, err = s.WriteSlot(ctx, userDB, scopeUser, UserEmailKey, email, userID, false)
+	return err == nil, err
+}
+
 // HumanizeKey turns a canonical slot key into a natural-language phrase for
 // embedding: dot/underscore/hyphen/slash separators become spaces and camelCase
 // boundaries are split, lowercased (e.g. "organisation.name" -> "organisation

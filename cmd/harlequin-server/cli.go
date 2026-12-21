@@ -51,6 +51,9 @@ func dispatchCLI(args []string) bool {
 	case "reingest-doc":
 		runReingestDoc(args[1:])
 		return true
+	case "sync-email-memory":
+		runSyncEmailMemory(args[1:])
+		return true
 	case "help", "-h", "--help":
 		printUsage()
 		os.Exit(0)
@@ -62,7 +65,7 @@ func dispatchCLI(args []string) bool {
 // must be the first argument (before any flags).
 func isSubcommand(name string) bool {
 	switch name {
-	case "createuser", "changepassword", "deleteuser", "listusers", "print-trajectory", "backfill-slot-keys", "reindex-vectors", "rederive-doc-memories", "reingest-doc":
+	case "createuser", "changepassword", "deleteuser", "listusers", "print-trajectory", "backfill-slot-keys", "reindex-vectors", "rederive-doc-memories", "reingest-doc", "sync-email-memory":
 		return true
 	}
 	return false
@@ -99,6 +102,7 @@ Usage:
   harlequin-server print-trajectory [flags] <file.jsonl>
   harlequin-server backfill-slot-keys [flags]
   harlequin-server reindex-vectors [flags]
+  harlequin-server sync-email-memory [--config path]
   harlequin-server rederive-doc-memories [--config path] [--delete-auto-shared] [--dry-run]
   harlequin-server reingest-doc [--config path] (--shared | --project id | --user email) <doc id>...
   harlequin-server help
@@ -240,6 +244,11 @@ func runCreateUser(args []string) {
 		log.Fatalf("createuser: %v", err)
 	}
 	fmt.Printf("created user %s (id=%d, role=%s)\n", u.Email, u.ID, u.Role)
+	if cfg, err := config.Load(f.config); err == nil {
+		em, closeFn := openEmailMemory(cfg)
+		em.onCreate(context.Background(), u) // logs on failure; sync-email-memory repairs it
+		closeFn()
+	}
 }
 
 func runChangePassword(args []string) {

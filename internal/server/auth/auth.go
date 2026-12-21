@@ -51,6 +51,18 @@ const userCtxKey ctxKey = iota
 // Store provides authentication operations backed by the database.
 type Store struct {
 	db *sql.DB
+	// onCreate, if set, runs after an account is created (CreateUser and a
+	// verified registration). Best effort: it can't fail the creation.
+	onCreate func(context.Context, *types.User)
+}
+
+// SetOnCreate registers a callback for newly created accounts.
+func (s *Store) SetOnCreate(fn func(context.Context, *types.User)) { s.onCreate = fn }
+
+func (s *Store) created(ctx context.Context, u *types.User) {
+	if s.onCreate != nil {
+		s.onCreate(ctx, u)
+	}
 }
 
 // bcryptCost is the work factor for new hashes; Login upgrades older hashes.
@@ -83,7 +95,9 @@ func (s *Store) CreateUser(ctx context.Context, email, password, role string) (*
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &types.User{ID: id, Email: email, Role: role, CreatedAt: time.Now()}, nil
+	u := &types.User{ID: id, Email: email, Role: role, CreatedAt: time.Now()}
+	s.created(ctx, u)
+	return u, nil
 }
 
 // ChangePassword sets a new bcrypt hash for the account with this email and
@@ -414,6 +428,7 @@ func (s *Store) VerifyRegistration(ctx context.Context, email, code string) (str
 		return "", nil, err
 	}
 	user := &types.User{ID: id, Email: email, Role: types.RoleUser, CreatedAt: time.Now()}
+	s.created(ctx, user)
 	return token, user, nil
 }
 
