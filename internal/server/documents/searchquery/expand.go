@@ -4,6 +4,8 @@ package searchquery
 import (
 	"strings"
 	"unicode"
+
+	"github.com/ivoras/harlequin/internal/server/ftsquery"
 )
 
 const expandWordLimit = 4 // expand short queries only; longer ones stay literal
@@ -30,11 +32,11 @@ func FTS(query string) string {
 	}
 	words := words(query)
 	if len(words) == 0 || len(words) > expandWordLimit {
-		return query
+		return literal(query)
 	}
 	terms, widened := collectTerms(words)
 	if !widened && len(words) > 2 {
-		return query
+		return literal(query)
 	}
 	if len(terms) == 1 {
 		return quoteTerm(terms[0])
@@ -44,6 +46,18 @@ func FTS(query string) string {
 		quoted[i] = quoteTerm(t)
 	}
 	return strings.Join(quoted, " OR ")
+}
+
+// literal is the expression for a query that is not widened: every word must
+// match (AND), as the user typed it, but quoted — raw text is an FTS5 syntax
+// error whenever it holds punctuation such as "-", ":", "/" or an unbalanced
+// quote. "" when there are no words. The caller falls back to ftsquery.Match's
+// looser form when this finds nothing.
+func literal(query string) string {
+	if m := ftsquery.Match(query); len(m) > 0 {
+		return m[0]
+	}
+	return ""
 }
 
 // FocusedFTS returns an OR query over location-specific expansion terms when the

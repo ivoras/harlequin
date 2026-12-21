@@ -19,11 +19,10 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	"github.com/ivoras/harlequin/internal/server/embed"
+	"github.com/ivoras/harlequin/internal/server/ftsquery"
 	"github.com/ivoras/harlequin/internal/server/llm"
 	"github.com/ivoras/harlequin/internal/shared/types"
 )
@@ -540,7 +539,7 @@ func (m memDB) search(ctx context.Context, query string, blob any, limit int, ft
 		WHERE memories_fts MATCH ? AND ` + notExpired + `
 		ORDER BY f.rank LIMIT ?`
 	if ftsWeight > 0 {
-		for _, q := range ftsQueries(query) { // strict first; the looser one only if it finds nothing
+		for _, q := range ftsquery.Match(query) { // strict first; the looser one only if it finds nothing
 			if n, _ := m.collect(ctx, ftsSQL, []any{q, limit * 4}, ftsWeight, ranks, contents); n > 0 {
 				break
 			}
@@ -569,34 +568,6 @@ func (m memDB) search(ctx context.Context, query string, blob any, limit int, ft
 			_ = m.collectVec(ctx, slotSQL, []any{blob, limit * 4}, slotWeight, maxDist, ranks, contents)
 		}
 	}
-}
-
-// ftsQueries turns free text into FTS5 MATCH expressions, strictest first: every
-// word (AND), then any word (OR). Words are split on anything but letters and
-// digits and quoted, so punctuation ("a@b.io", "user.email") can't be a syntax
-// error and a model's extra word ("preference") doesn't veto a match. The OR
-// form skips words under 3 letters ("in", "to", "je"): they match nearly every
-// memory and would pad results with noise. One word gives one query; no words
-// give none.
-func ftsQueries(text string) []string {
-	words := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	var all, long []string
-	for _, w := range words {
-		all = append(all, `"`+w+`"`)
-		if utf8.RuneCountInString(w) >= 3 {
-			long = append(long, `"`+w+`"`)
-		}
-	}
-	switch len(all) {
-	case 0:
-		return nil
-	case 1:
-		return all
-	}
-	if len(long) == 0 {
-		long = all // e.g. "AI HR": nothing else to go on
-	}
-	return []string{strings.Join(all, " AND "), strings.Join(long, " OR ")}
 }
 
 // collect runs a ranked query and folds weight/(k+rank) RRF scores into ranks;

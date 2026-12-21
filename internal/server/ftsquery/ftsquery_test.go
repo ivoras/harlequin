@@ -1,4 +1,4 @@
-package memory
+package ftsquery
 
 import (
 	"reflect"
@@ -7,7 +7,7 @@ import (
 
 // Free text becomes FTS5 expressions that can't be syntax errors: every word
 // first, then any word.
-func TestFTSQueries(t *testing.T) {
+func TestMatch(t *testing.T) {
 	for _, c := range []struct {
 		in   string
 		want []string
@@ -21,8 +21,8 @@ func TestFTSQueries(t *testing.T) {
 		{"  @ . - ", nil},
 		{"", nil},
 	} {
-		if got := ftsQueries(c.in); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("ftsQueries(%q) = %q, want %q", c.in, got, c.want)
+		if got := Match(c.in); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("Match(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

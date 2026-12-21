@@ -21,6 +21,7 @@ import (
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	"github.com/ivoras/harlequin/internal/server/documents/searchquery"
 	"github.com/ivoras/harlequin/internal/server/embed"
+	"github.com/ivoras/harlequin/internal/server/ftsquery"
 	"github.com/ivoras/harlequin/internal/shared/types"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/text/unicode/norm"
@@ -1100,6 +1101,11 @@ func (s *Store) SearchScopedDocs(ctx context.Context, scopes []ScopeDB, query st
 	}
 	ftsQuery := searchquery.FTS(query)
 	focusedFTS := searchquery.FocusedFTS(query)
+	// When no chunk has every word, any word will do (ranked by bm25 as usual).
+	relaxedFTS := ""
+	if m := ftsquery.Match(query); len(m) > 1 {
+		relaxedFTS = m[1]
+	}
 	embedQuery := searchquery.Embed(query)
 	// Embed the query once for the dense arm of every scope.
 	var blob any
@@ -1124,7 +1130,7 @@ func (s *Store) SearchScopedDocs(ctx context.Context, scopes []ScopeDB, query st
 				continue // a filter is set and this corpus isn't in it
 			}
 		}
-		s.searchInto(ctx, sc, ftsQuery, focusedFTS, blob, depth, docFilter, ranks, contents, scopeOf, sourceOf, metaOf)
+		s.searchInto(ctx, sc, ftsQuery, focusedFTS, relaxedFTS, blob, depth, docFilter, ranks, contents, scopeOf, sourceOf, metaOf)
 	}
 	return topN(ranks, contents, scopeOf, sourceOf, metaOf, limit), nil
 }
@@ -1139,7 +1145,7 @@ type docMeta struct {
 	hasFile bool
 }
 
-func (s *Store) searchInto(ctx context.Context, sc ScopeDB, ftsQuery, focusedFTS string, blob any, depth int,
+func (s *Store) searchInto(ctx context.Context, sc ScopeDB, ftsQuery, focusedFTS, relaxedFTS string, blob any, depth int,
 	docFilter []int64, ranks map[string]float64, contents, scopeOf, sourceOf map[string]string, metaOf map[string]docMeta) {
 	key := func(local int64) string {
 		return "d." + scopePrefix(sc.Scope) + "." + strconv.FormatInt(local, 10)
@@ -1155,9 +1161,9 @@ func (s *Store) searchInto(ctx context.Context, sc ScopeDB, ftsQuery, focusedFTS
 		inClause = " AND c.document_id IN (" + strings.Join(ids, ",") + ")"
 		depth = min(depth*4, 400)
 	}
-	runFTS := func(q string, weight float64) {
+	runFTS := func(q string, weight float64) (found int) {
 		if q == "" || weight <= 0 {
-			return
+			return 0
 		}
 		if rows, err := sc.DB.QueryContext(ctx,
 			`SELECT c.id, c.content, COALESCE(d.title, ''), c.ord, c.page,
@@ -1166,13 +1172,17 @@ func (s *Store) searchInto(ctx context.Context, sc ScopeDB, ftsQuery, focusedFTS
 			 JOIN documents d ON d.id = c.document_id
 			 WHERE doc_chunks_fts MATCH ?`+inClause+` ORDER BY f.rank LIMIT ?`, q, depth); err == nil {
 			hits := collect(rows)
+			found = len(hits)
 			if s.ftsGatePct > 0 {
 				hits = gateTop(hits, s.ftsGatePct)
 			}
 			foldKeyed(hits, weight, sc.Scope, key, ranks, contents, scopeOf, sourceOf, metaOf)
 		}
+		return found
 	}
-	runFTS(ftsQuery, s.ftsWeight)
+	if runFTS(ftsQuery, s.ftsWeight) == 0 {
+		runFTS(relaxedFTS, s.ftsWeight)
+	}
 	if focusedFTS != "" && focusedFTS != ftsQuery {
 		runFTS(focusedFTS, s.ftsWeight)
 	}

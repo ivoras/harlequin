@@ -115,8 +115,12 @@ func TestSyncUserEmailKeepsOneMemory(t *testing.T) {
 				t.Fatalf("step %d: changed=%v err=%v, want changed=%v", i, got, err, c.changed)
 			}
 		}
-		if got := memContents(t, udb); len(got) != 1 || got[0] != "b@x.io" {
-			t.Fatalf("memories = %v, want just b@x.io", got)
+		if got := memContents(t, udb); len(got) != 1 || got[0] != "User's email address: b@x.io" {
+			t.Fatalf("memories = %v, want just the b@x.io sentence", got)
+		}
+		// A plain "email" search finds it, filed under the slot key.
+		if res, err := mem.SearchFused(ctx, udb, nil, "email", 7, 5); err != nil || len(res) != 1 || len(res[0].SlotKeys) != 1 || res[0].SlotKeys[0] != memory.UserEmailKey {
+			t.Fatalf(`search "email" = %+v err=%v`, res, err)
 		}
 		// Search hits carry the memory's dates (date only, no time).
 		exp := time.Now().UTC().AddDate(0, 0, 30)

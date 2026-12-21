@@ -182,6 +182,12 @@ func (s *Store) AddSlotEmbed(ctx context.Context, userDB *sql.DB, memID, key, va
 // repeatable: writing the same key twice updates one memory instead of piling up
 // duplicate entries.
 func (s *Store) WriteSlot(ctx context.Context, userDB *sql.DB, scope, key, content string, userID int64, canManageShared bool) (string, bool, error) {
+	return s.WriteSlotValue(ctx, userDB, scope, key, content, content, userID, canManageShared)
+}
+
+// WriteSlotValue is WriteSlot for a slot whose value differs from the memory's
+// text (e.g. text "Email address: a@b.io", value "a@b.io").
+func (s *Store) WriteSlotValue(ctx context.Context, userDB *sql.DB, scope, key, content, value string, userID int64, canManageShared bool) (string, bool, error) {
 	key = strings.TrimSpace(key)
 	if scope == "" {
 		scope = scopeUser
@@ -193,7 +199,7 @@ func (s *Store) WriteSlot(ctx context.Context, userDB *sql.DB, scope, key, conte
 		if err != nil {
 			return "", false, err
 		}
-		if err := s.AddSlot(ctx, userDB, mem.ID, key, content); err != nil {
+		if err := s.AddSlot(ctx, userDB, mem.ID, key, value); err != nil {
 			return "", false, err
 		}
 		return mem.ID, true, nil
@@ -216,7 +222,7 @@ func (s *Store) WriteSlot(ctx context.Context, userDB *sql.DB, scope, key, conte
 	if _, err := m.updateContent(ctx, keepLocal, content, blob); err != nil {
 		return "", false, err
 	}
-	if err := s.AddSlot(ctx, userDB, keepID, key, content); err != nil {
+	if err := s.AddSlot(ctx, userDB, keepID, key, value); err != nil {
 		return "", false, err
 	}
 	s.deleteConflictsFor(ctx, userDB, keepID)
@@ -233,12 +239,19 @@ const UserEmailKey = "user.email"
 
 // SyncUserEmail makes the user's personal memory under UserEmailKey hold email:
 // created when missing, rewritten when different, untouched (no embedding call)
-// when already right. Call it whenever an account is created or its email changes.
+// when already right. The memory text is a sentence so a search for "email"
+// finds it; the slot value is the bare address. Call it whenever an account is
+// created or its email changes.
 func (s *Store) SyncUserEmail(ctx context.Context, userDB *sql.DB, userID int64, email string) (changed bool, err error) {
-	if rows := s.userMem(userDB).slotsForKey(ctx, UserEmailKey); len(rows) == 1 && rows[0].value == email {
-		return false, nil
+	text := "User's email address: " + email
+	m := s.userMem(userDB)
+	if rows := m.slotsForKey(ctx, UserEmailKey); len(rows) == 1 && rows[0].value == email {
+		var have string
+		if m.db.QueryRowContext(ctx, `SELECT content FROM memories WHERE id = ?`, rows[0].memoryLocal).Scan(&have) == nil && have == text {
+			return false, nil
+		}
 	}
-	_, _, err = s.WriteSlot(ctx, userDB, scopeUser, UserEmailKey, email, userID, false)
+	_, _, err = s.WriteSlotValue(ctx, userDB, scopeUser, UserEmailKey, text, email, userID, false)
 	return err == nil, err
 }
 

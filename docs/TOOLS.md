@@ -345,7 +345,9 @@ docs filter. `all_projects: true` also lists every project the user belongs to.
 PDFs/text) to ground answers in source material. The optional `docs` filter
 restricts hits to specific documents — use it whenever the question is about a
 particular document (or pair of documents). `all_projects: true` also searches
-every project the user belongs to.
+every project the user belongs to. Keyword and meaning search fused: chunks with
+all the query's words rank first, then those with any word of 3+ letters
+(punctuation is ignored); a few distinctive words beat a sentence.
 **Example:** `search_docs({"query": "OTC derivatives reporting obligations", "docs": ["p.3"]})`
 
 #### `read_doc`

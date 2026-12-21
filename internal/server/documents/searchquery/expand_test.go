@@ -14,11 +14,18 @@ func TestFTSHQ(t *testing.T) {
 	}
 }
 
-func TestFTSLongUnchanged(t *testing.T) {
+// Queries that are not widened stay "every word must match", but quoted so
+// punctuation can't be an FTS5 syntax error.
+func TestFTSLongIsQuotedAND(t *testing.T) {
 	t.Parallel()
-	q := "one two three four five"
-	if got := FTS(q); got != q {
-		t.Fatalf("long query changed: %q", got)
+	for q, want := range map[string]string{
+		"one two three four five":                   `"one" AND "two" AND "three" AND "four" AND "five"`,
+		"Depreciation for Nov-26 28,467 BY INVOICE": `"Depreciation" AND "for" AND "Nov" AND "26" AND "28" AND "467" AND "BY" AND "INVOICE"`,
+		"location of seats":                         `"location" AND "of" AND "seats"`,
+	} {
+		if got := FTS(q); got != want {
+			t.Errorf("FTS(%q) = %q, want %q", q, got, want)
+		}
 	}
 }
 
@@ -27,14 +34,6 @@ func TestFTSSingleToken(t *testing.T) {
 	got := FTS("HQ")
 	if got != "HQ OR headquarters OR seat OR Brussels OR Strasbourg OR Luxembourg OR location" {
 		t.Fatalf("got %q", got)
-	}
-}
-
-func TestFTSThreeWordsUnchanged(t *testing.T) {
-	t.Parallel()
-	q := "location of seats"
-	if got := FTS(q); got != q {
-		t.Fatalf("unchanged query modified: %q", got)
 	}
 }
 
